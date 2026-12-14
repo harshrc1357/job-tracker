@@ -295,8 +295,11 @@ describe.skipIf(!LIVE)("classifyEmail against live models", () => {
     expect(result).toMatchObject({ decision: "store", category: "Rejection" });
   });
 
-  test("a hiring-process feedback survey is not job mail (it must not ping as an Assessment)", async () => {
+  test("a hiring-process feedback survey is Applied, never an Assessment (it must not ping)", async () => {
     // Arrange: shape of five real V-Mobile mails the step 4b eval moved to Assessment.
+    // This used to expect "skip". The prompt now files a survey about how the hiring went as
+    // Applied (the owner chose that over skipping it or adding a Survey category): it is stored,
+    // shows in the Inbox, and never reaches Telegram because Applied is not a pinging category.
     const result = await classifyEmail(
       email({
         subject: "We'd Love to Hear About Your Application Experience",
@@ -305,7 +308,7 @@ describe.skipIf(!LIVE)("classifyEmail against live models", () => {
       })
     );
 
-    expect(result.decision).toBe("skip");
+    expect(result).toMatchObject({ decision: "store", category: "Applied" });
   });
 
   test("a call booking link that calls itself a first-round interview is Interview, even when the other person is not named", async () => {
@@ -332,6 +335,95 @@ describe.skipIf(!LIVE)("classifyEmail against live models", () => {
     );
 
     expect(result).toMatchObject({ decision: "store", category: "Assessment" });
+  });
+
+  // Mail that mentions a test, a form or a questionnaire without asking him to take one now.
+  // Each fixture has the shape of a real group that sat in Assessment and pinged Telegram (or,
+  // for the two controls, a real mail that must stay Assessment). Names are invented.
+  describe("mail that only looks like an Assessment, and the controls that are one", () => {
+    test("a 'complete your application' nudge is Reminder, not Assessment", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Action Required: complete your application for Delivery Associate",
+          from: "Marlowe Freight Careers <no-reply@marlowefreight.example>",
+          body: "Hi Alex, you started an application for Delivery Associate at Marlowe Freight but have not finished it. Your application is incomplete. Please sign in and complete your application so we can consider you. The form includes our usual screening questions.",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Reminder" });
+    });
+
+    test("control: an 'incomplete application' mail whose one instruction is to take a test stays Assessment", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Your application is incomplete",
+          from: "Tidewater Foods Talent <no-reply@tidewaterfoods.example>",
+          body: "Hi Alex, your application for Operations Analyst is incomplete. To finish it, click Take Assessment below and complete the online assessment within 3 days. Take Assessment: https://assess.tidewaterfoods.example/start/8841",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Assessment" });
+    });
+
+    test("control: a reminder about a test he was already invited to stays Assessment", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Reminder to complete your Brightmoor Assessment",
+          from: "Brightmoor Recruiting <no-reply@brightmoor.example>",
+          body: "Hi Alex, this is a reminder that your online assessment for the Software Engineer role is still waiting. Please complete it by 20 March. Start here: https://assess.brightmoor.example/t/5521",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Assessment" });
+    });
+
+    test("a Work Opportunity Tax Credit form is Reminder, not Assessment", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Work Opportunity Tax Credit Form - Action Requested",
+          from: "Hollis Outdoor Recruiting <hollisoutdoor@myworkday.example>",
+          body: "Dear Alex, thank you for applying. Please complete the Work Opportunity Tax Credit form located in your Workday Candidate Home account: https://hollisoutdoor.wd5.example/Jobs/login",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Reminder" });
+    });
+
+    test("an EEO survey from an applicant tracking system is Reminder, not Assessment", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "EEO survey for Software Engineer, at Greenfield Agriculture",
+          from: "Greenfield Agriculture <noreply@candidates.workable.example>",
+          body: "Hi Alex, thanks for applying to Software Engineer at Greenfield Agriculture. If you would like to, you can fill in the Equal Employment Opportunity form now. The information is used for government reporting only and will not be used as selection criteria. Fill in EEO form: https://wrkbl.example/eeo/abc",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Reminder" });
+    });
+
+    test("an agency job description that lists a HireVue as a requirement is Staffing/recruiter", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Requirement || Senior AI Developer || Remote || Meridian Health",
+          from: "Rohan Mehta <rohan@akaasa-staffing.example>",
+          body: "Hi, please share your resume ASAP. Job Title :: Senior AI Developer. Location :: Remote. Duration :: 6+ Months. Client :: Meridian Health. Job Description: Mandatory HireVue Assessment. Candidates MUST COMPLETE the HireVue (5 recorded questions) once submitted. Must have 8+ years of Python and LLM experience. Regards, Rohan, Akaasa Staffing",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Staffing/recruiter" });
+    });
+
+    test("a thank-you that only previews a later test (no link or deadline yet) is Applied", async () => {
+      const result = await classifyEmail(
+        email({
+          subject: "Thank you for applying to Corvane Systems",
+          from: "Corvane Systems <no-reply@us.greenhouse-mail.example>",
+          body: "Hi Alex, thank you for applying to the Software Engineer, Data role at Corvane Systems. We receive many applications and it may take some time to hear back. The first step for candidates who move forward in the process is a HackerRank assessment. You will receive an email directly from HackerRank with a deadline and all the instructions if your application is selected for the next stage.",
+        })
+      );
+
+      expect(result).toMatchObject({ decision: "store", category: "Applied" });
+    });
   });
 
   test("an unrelated newsletter is not job mail at all", async () => {
