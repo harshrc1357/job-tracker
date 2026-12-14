@@ -299,6 +299,53 @@ describe("CLASSIFIER_SYSTEM_PROMPT: surveys and take-home invites", () => {
   });
 });
 
+// Real rows: "Complete Your Engineer Application at Federal Express Corporation", "Mass Markets |
+// Application Incomplete | Action Required", "Are you still interested in pursuing a career at
+// ADP?" were all filed as Assessment, which put their Applications in the Assessment column on
+// Pipeline and pinged Telegram, for mail that asks for no test.
+describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders", () => {
+  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
+
+  test("defines Reminder as including a nudge to finish an application he started", () => {
+    const reminder = line("Reminder");
+    expect(reminder).toMatch(/application he started/i);
+    expect(reminder).toMatch(/complete your application/i);
+    expect(reminder).toMatch(/your application is incomplete/i);
+  });
+
+  test("keeps it Reminder when the nudge is repeated, says Action Required or mentions the usual screening steps", () => {
+    const reminder = line("Reminder");
+    expect(reminder).toMatch(/Action Required/);
+    expect(reminder).toMatch(/repeats an earlier mail/i);
+    expect(reminder).toMatch(/screening questions or skills test/i);
+  });
+
+  test("says on the Assessment line that such a nudge is not an Assessment", () => {
+    expect(line("Assessment")).toMatch(/nudge to finish an unfinished application is not an Assessment/i);
+  });
+
+  test("still makes it Assessment when the one instruction is to take a test (CarMax)", () => {
+    const assessment = line("Assessment");
+    expect(assessment).toMatch(/one thing he is told to do is take a test/i);
+    expect(assessment).toContain("Click Take Assessment");
+  });
+
+  test("states the exception right after the priority order, and leaves the order itself alone", () => {
+    const order =
+      "Verification > Rejection > Offer > Interview > Assessment > Screening > Staffing/recruiter > Reminder > Applied";
+    const at = CLASSIFIER_SYSTEM_PROMPT.indexOf(order);
+    expect(at).toBeGreaterThan(-1);
+    const afterOrder = CLASSIFIER_SYSTEM_PROMPT.slice(at, CLASSIFIER_SYSTEM_PROMPT.indexOf("ALSO, if YES", at));
+    expect(afterOrder).toMatch(/One exception to that order[^.]*finish an unfinished application is Reminder, not Assessment/i);
+    expect(afterOrder).toMatch(/acknowledges an application AND asks for an assessment is Assessment, not Applied/);
+  });
+
+  test("does not change the other categories' lines", () => {
+    expect(line("Interview")).toMatch(/hiring manager or a technical round/);
+    expect(line("Applied")).toMatch(/fallback ONLY when nothing above applies/);
+  });
+});
+
 describe("parseVerdict: employer, role and round extraction", () => {
   const raw = (extra: Record<string, unknown>) =>
     JSON.stringify({ isJob: true, category: "Interview", evidence: "round 2", ...extra });
