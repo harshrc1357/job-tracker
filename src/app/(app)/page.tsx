@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db, isDbConfigured } from "@/db/client";
 import { loadAppRows } from "@/lib/link/actions";
-import { ARCHIVE_AFTER_DAYS, PIPELINE_FILTERS, daysQuiet, isGhosted, pipelineCounts, pipelineSections, type AppRow, type PipelineFilter } from "@/lib/link/views";
+import { ARCHIVE_AFTER_DAYS, PIPELINE_FILTERS, daysQuiet, isGhosted, pipelineCounts, pipelineSections, stepperStates, type AppRow, type PipelineFilter } from "@/lib/link/views";
 import { MANUAL_STAGE_FLAG, STAGES } from "@/lib/link/types";
 import { shortDate } from "@/lib/format";
 import { Notice } from "./Notice";
@@ -71,7 +71,7 @@ const STEP_LABEL: Record<string, string> = { Applied: "Applied", Screening: "Scr
 
 // quietDays is set only when the application is Ghosted (open, no email for 30+ days).
 function PipelineCard({ app, quietDays }: { app: AppRow; quietDays: number | null }) {
-  const at = STAGES.indexOf(app.stage);
+  const steps = stepperStates(app.stage, app.rejected);
   const stageText = app.stage === "Interview" && app.interviewRound > 0 ? `Interview · round ${app.interviewRound}` : app.stage;
   return (
     <Link href={`/applications/${app.id}`} className={`pcard s-${app.stage.toLowerCase()} ${app.rejected ? "closed" : ""}`}>
@@ -84,7 +84,7 @@ function PipelineCard({ app, quietDays }: { app: AppRow; quietDays: number | nul
       {quietDays !== null && <span className="badge ghosted">Ghosted · quiet {quietDays} days</span>}
       <div className="stepper" aria-hidden="true">
         {STAGES.map((s, i) => (
-          <div key={s} className={`step ${i < at ? "done" : i === at ? "now" : ""}`}>
+          <div key={s} className={`step ${steps[i]}`}>
             <span className="dot" />
             {STEP_LABEL[s]}
           </div>

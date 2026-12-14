@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ARCHIVE_AFTER_DAYS, applicationCounts, daysQuiet, filterApplications, isArchived, isGhosted, isStale, pipelineApps, pipelineCounts, pipelineSections, type AppRow } from "./views";
+import { ARCHIVE_AFTER_DAYS, applicationCounts, daysQuiet, filterApplications, isArchived, isGhosted, isStale, pipelineApps, pipelineCounts, pipelineSections, stepperStates, type AppRow } from "./views";
 
 const NOW = new Date("2026-10-13T12:00:00Z");
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
@@ -262,5 +262,35 @@ describe("Pipeline archive: rejected, or silent for 45 days", () => {
     const between = row({ stage: "Interview", lastActivityAt: daysAgo(40) });
     expect(isGhosted(between, NOW)).toBe(true);
     expect(isArchived(between, NOW)).toBe(false);
+  });
+});
+
+describe("Pipeline stepper: a rejection stops the line where it happened", () => {
+  test("an open application shows its stage as the current step and nothing past it", () => {
+    expect(stepperStates("Interview", false)).toEqual(["done", "done", "done", "now", "todo"]);
+    expect(stepperStates("Screening", false)).toEqual(["done", "now", "todo", "todo", "todo"]);
+  });
+
+  test("an Offer is won: every step before it is done and the Offer step is the end mark", () => {
+    expect(stepperStates("Offer", false)).toEqual(["done", "done", "done", "done", "won"]);
+  });
+
+  test("a rejection is a cross on the stage it ended at, and the steps after it were never reached", () => {
+    expect(stepperStates("Interview", true)).toEqual(["done", "done", "done", "lost", "skipped"]);
+    expect(stepperStates("Assessment", true)).toEqual(["done", "done", "lost", "skipped", "skipped"]);
+    expect(stepperStates("Applied", true)).toEqual(["lost", "skipped", "skipped", "skipped", "skipped"]);
+  });
+
+  test("a rescinded offer is a cross on the Offer step, so Offer and Rejection do not collide", () => {
+    expect(stepperStates("Offer", true)).toEqual(["done", "done", "done", "done", "lost"]);
+  });
+
+  test("exactly one step is ever the current one, the end mark, or the cross", () => {
+    for (const stage of ["Applied", "Screening", "Assessment", "Interview", "Offer"] as const) {
+      for (const rejected of [false, true]) {
+        const marks = stepperStates(stage, rejected).filter((s) => s === "now" || s === "won" || s === "lost");
+        expect(marks).toHaveLength(1);
+      }
+    }
   });
 });

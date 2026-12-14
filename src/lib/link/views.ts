@@ -2,7 +2,7 @@
 // rules the owner cares about ("Applied-only never clutters Pipeline", "Ghosted means 30
 // days", "Archived means rejected or silent for 45 days") are tested directly.
 
-import type { Stage } from "./types";
+import { STAGES, type Stage } from "./types";
 
 export type AppRow = {
   id: number;
@@ -104,4 +104,20 @@ export function filterApplications(apps: readonly AppRow[], filter: ApplicationF
 
 export function applicationCounts(apps: readonly AppRow[], now: Date): Record<ApplicationFilter, number> {
   return Object.fromEntries(APPLICATION_FILTERS.map((f) => [f, filterApplications(apps, f, now).length])) as Record<ApplicationFilter, number>;
+}
+
+// How each step of a Pipeline card's stepper is drawn. "Stop where it happened": a rejected
+// application shows a cross on the stage it ended at, and the steps after it fade as never
+// reached, so Offer and Rejection never compete for the end of the line. An Offer that was
+// then rescinded is a cross on the Offer step.
+export type StepState = "done" | "now" | "won" | "lost" | "skipped" | "todo";
+
+export function stepperStates(stage: Stage, rejected: boolean): StepState[] {
+  const at = STAGES.indexOf(stage);
+  return STAGES.map((_, i): StepState => {
+    if (i < at) return "done";
+    if (i > at) return rejected ? "skipped" : "todo";
+    if (rejected) return "lost";
+    return stage === "Offer" ? "won" : "now";
+  });
 }

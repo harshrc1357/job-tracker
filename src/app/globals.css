@@ -742,6 +742,21 @@ tr:last-child td {
 .step.done .dot, .step.done::before { background: var(--green); }
 .step.now .dot { background: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
 .step.now::before { background: var(--green); }
+/* Where an application ended. Won/lost are 16px end marks drawn over the 12px dot's footprint
+   (negative margins), so the line and the labels of the other steps stay aligned. */
+.step.won .dot, .step.lost .dot { position: relative; width: 16px; height: 16px; margin: -2px 0 4px; }
+.step.won .dot { background: var(--green); }
+.step.lost .dot { background: var(--red); }
+.step.won::before, .step.lost::before { background: var(--green); }
+.step.won .dot::before { content: ""; position: absolute; left: 4.5px; top: 3.5px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; border-radius: 1px; transform: rotate(45deg); }
+.step.lost .dot::before, .step.lost .dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 2px; border-radius: 1px; background: #fff; transform: translate(-50%, -50%) rotate(45deg); }
+.step.lost .dot::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.step.won, .step.lost { font-weight: 600; }
+.step.won { color: var(--green); }
+.step.lost { color: var(--red); }
+/* Never reached: faded, and the line leading to it is dashed. */
+.step.skipped { opacity: 0.7; }
+.step.skipped::before { background: repeating-linear-gradient(90deg, #d2ccbf 0 4px, transparent 4px 8px); }
 .pcard .meta { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .pcard .meta b { color: var(--ink); font-weight: 600; }
 .pcard .flag { color: var(--gold); font-weight: 600; }
