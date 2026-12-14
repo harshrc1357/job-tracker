@@ -330,6 +330,20 @@ describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders"
     expect(assessment).toContain("Click Take Assessment");
   });
 
+  // The first version of this rule sent "Reminder to complete your Amazon Assessment", Roblox's
+  // "you did not complete the assessments", HIGHSCALE's "follow up on your pending assessment" and a
+  // required-questionnaire deadline to Reminder on a real run. Reminder is for the application form only.
+  test("keeps a reminder or follow-up about a test he was already invited to in Assessment", () => {
+    const assessment = line("Assessment");
+    expect(assessment).toMatch(/reminder, follow-up or extended deadline about a test, questionnaire or AI interview/i);
+    expect(assessment).toContain("Reminder to complete your Amazon Assessment");
+    expect(assessment).toMatch(/stays Assessment, because the thing he has to do is still the test/i);
+  });
+
+  test("says Reminder does not apply when the email's own instruction is to take a test", () => {
+    expect(line("Reminder")).toMatch(/not Reminder when the email's own instruction is to take a test or questionnaire/i);
+  });
+
   test("states the exception right after the priority order, and leaves the order itself alone", () => {
     const order =
       "Verification > Rejection > Offer > Interview > Assessment > Screening > Staffing/recruiter > Reminder > Applied";
@@ -338,6 +352,7 @@ describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders"
     const afterOrder = CLASSIFIER_SYSTEM_PROMPT.slice(at, CLASSIFIER_SYSTEM_PROMPT.indexOf("ALSO, if YES", at));
     expect(afterOrder).toMatch(/One exception to that order[^.]*finish an unfinished application is Reminder, not Assessment/i);
     expect(afterOrder).toMatch(/acknowledges an application AND asks for an assessment is Assessment, not Applied/);
+    expect(afterOrder).toMatch(/The reverse also holds: a reminder or follow-up about a test he was already invited to stays Assessment/);
   });
 
   test("does not change the other categories' lines", () => {
