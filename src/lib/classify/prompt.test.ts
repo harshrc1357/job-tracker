@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import { CLASSIFIER_SYSTEM_PROMPT, buildSystemPrompt, parseVerdict } from "./prompt";
 import { LlmError } from "@/lib/llm/errors";
 
+// One category's line of the prompt, e.g. line("Reminder"). Empty when there is no such line.
+const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
+
 // The parser sits on the one path where a mistake is unrecoverable: a verdict read
 // wrongly as "not job related" gets banked in ignored_messages and that message is
 // never looked at again. So the rule it encodes is asymmetric on purpose — a
@@ -216,8 +219,6 @@ describe("buildSystemPrompt", () => {
 // Screening sits between Applied and the technical stages, so the line between it and
 // Interview has to be drawn in words: both used to be "Interview" in the old prompt.
 describe("CLASSIFIER_SYSTEM_PROMPT: Screening", () => {
-  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
-
   test("defines Screening as a recruiter intro, phone screen or availability request", () => {
     const screening = line("Screening");
     expect(screening).toMatch(/recruiter/i);
@@ -241,8 +242,6 @@ describe("CLASSIFIER_SYSTEM_PROMPT: Screening", () => {
 });
 
 describe("CLASSIFIER_SYSTEM_PROMPT: Staffing/recruiter", () => {
-  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
-
   test("defines Staffing/recruiter as an agency recruiter sending a job description and asking him to apply", () => {
     const staffing = line("Staffing/recruiter");
     expect(staffing).toMatch(/agency/i);
@@ -267,7 +266,6 @@ describe("CLASSIFIER_SYSTEM_PROMPT: Staffing/recruiter", () => {
 // experience applying" surveys moved to Assessment (a Telegram ping each), and a GitHub
 // invite to a take-home test repository moved to Verification.
 describe("CLASSIFIER_SYSTEM_PROMPT: surveys and take-home invites", () => {
-  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
   const beforeQuestion2 = CLASSIFIER_SYSTEM_PROMPT.slice(0, CLASSIFIER_SYSTEM_PROMPT.indexOf("QUESTION 2"));
 
   test("drops a hiring-process feedback survey as not part of the pipeline", () => {
@@ -304,8 +302,6 @@ describe("CLASSIFIER_SYSTEM_PROMPT: surveys and take-home invites", () => {
 // ADP?" were all filed as Assessment, which put their Applications in the Assessment column on
 // Pipeline and pinged Telegram, for mail that asks for no test.
 describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders", () => {
-  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
-
   test("defines Reminder as including a nudge to finish an application he started", () => {
     const reminder = line("Reminder");
     expect(reminder).toMatch(/application he started/i);
@@ -365,8 +361,6 @@ describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders"
 });
 
 describe("CLASSIFIER_SYSTEM_PROMPT: mail that only looks like an Assessment", () => {
-  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
-
   test("a job description that lists a test as a requirement of the role stays Staffing/recruiter", () => {
     const staffing = line("Staffing/recruiter");
     expect(staffing).toMatch(/lists a test as a requirement of the role/i);
