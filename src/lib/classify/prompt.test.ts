@@ -340,8 +340,11 @@ describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders"
     expect(assessment).toMatch(/stays Assessment, because the thing he has to do is still the test/i);
   });
 
-  test("says Reminder does not apply when the email's own instruction is to take a test", () => {
-    expect(line("Reminder")).toMatch(/not Reminder when the email's own instruction is to take a test or questionnaire/i);
+  test("tells the model to check what the email asks him to do: a test is Assessment, only the form is Reminder", () => {
+    const reminder = line("Reminder");
+    expect(reminder).toMatch(/Check what the email tells him to do/);
+    expect(reminder).toMatch(/names taking a test as a step of its own[^.]*it is Assessment, not Reminder, even when the subject says the application is incomplete/i);
+    expect(reminder).toMatch(/If the only step is finishing the application form, it is Reminder/);
   });
 
   test("states the exception right after the priority order, and leaves the order itself alone", () => {
@@ -358,6 +361,43 @@ describe("CLASSIFIER_SYSTEM_PROMPT: unfinished-application nudges are Reminders"
   test("does not change the other categories' lines", () => {
     expect(line("Interview")).toMatch(/hiring manager or a technical round/);
     expect(line("Applied")).toMatch(/fallback ONLY when nothing above applies/);
+  });
+});
+
+describe("CLASSIFIER_SYSTEM_PROMPT: mail that only looks like an Assessment", () => {
+  const line = (label: string) => CLASSIFIER_SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${label}:`)) ?? "";
+
+  test("a job description that lists a test as a requirement of the role stays Staffing/recruiter", () => {
+    const staffing = line("Staffing/recruiter");
+    expect(staffing).toMatch(/lists a test as a requirement of the role/i);
+    expect(staffing).toContain("Must take Assessment");
+    expect(staffing).toMatch(/is still Staffing\/recruiter: the test is part of the posting, not something he has been asked to do now/);
+  });
+
+  test("an acknowledgement that only previews a later test is Applied, until the mail gives him a link or deadline", () => {
+    const applied = line("Applied");
+    expect(applied).toMatch(/only describes a test he may receive later/i);
+    expect(applied).toContain("you'll receive a link");
+    expect(applied).toMatch(/is Applied\. It becomes Assessment only when the email itself gives him a link, instruction or deadline to take the test now/);
+    // The fallback sentence is still the first thing the Applied line says.
+    expect(applied).toMatch(/fallback ONLY when nothing above applies/);
+  });
+
+  test("WOTC and EEO forms are Reminder paperwork, not an Assessment", () => {
+    expect(CLASSIFIER_SYSTEM_PROMPT).toMatch(
+      /Work Opportunity Tax Credit \(WOTC\) form or an Equal Employment Opportunity \(EEO\) form is tax or equal-opportunity paperwork[^.]*: it is Reminder, not Assessment/,
+    );
+  });
+
+  test("a survey about how the hiring process went is Applied, in both the Assessment line and the paperwork note", () => {
+    expect(line("Assessment")).toMatch(/A feedback survey about the hiring process is not an Assessment/);
+    expect(CLASSIFIER_SYSTEM_PROMPT).toMatch(/A survey asking how the hiring process went[^.]*is not paperwork of that kind: it is Applied/);
+  });
+
+  test("the paperwork note sits before the extraction rules and does not touch the priority order", () => {
+    const note = CLASSIFIER_SYSTEM_PROMPT.indexOf("Work Opportunity Tax Credit");
+    expect(note).toBeGreaterThan(CLASSIFIER_SYSTEM_PROMPT.indexOf("Verification > Rejection > Offer"));
+    expect(note).toBeLessThan(CLASSIFIER_SYSTEM_PROMPT.indexOf("ALSO, if YES"));
   });
 });
 
