@@ -14,7 +14,7 @@ export async function loadShellCounts(db: Db, rows: readonly AppRow[]): Promise<
   try {
     const [emails] = await db.select({ n: sql<number>`count(*)::int` }).from(applications);
     const [review] = await db.select({ n: sql<number>`count(*)::int` }).from(reviewItems).where(isNull(reviewItems.resolvedAt));
-    return { pipeline: pipelineApps(rows, "active").length, applications: rows.length, inbox: emails?.n ?? 0, review: review?.n ?? 0 };
+    return { pipeline: pipelineApps(rows, "active", new Date()).length, applications: rows.length, inbox: emails?.n ?? 0, review: review?.n ?? 0 };
   } catch {
     return null;
   }

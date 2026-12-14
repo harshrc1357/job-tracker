@@ -698,6 +698,19 @@ tr:last-child td {
 .pcard .meta { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .pcard .meta b { color: var(--ink); font-weight: 600; }
 .pcard .flag { color: var(--gold); font-weight: 600; }
+
+/* Archived pipeline: rejected, or quiet for 45+ days. A native <details> under the active cards. */
+.archive { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 8px; }
+.archive > summary { display: flex; align-items: center; gap: 10px; padding: 12px 4px; cursor: pointer; list-style: none; color: var(--ink-soft); user-select: none; }
+.archive > summary::-webkit-details-marker { display: none; }
+.archive > summary:hover { color: var(--ink); }
+.archive > summary:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; border-radius: 8px; }
+.archive .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s ease; flex: none; }
+.archive[open] .chevron { transform: translateY(2px) rotate(-135deg); }
+.archive-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.archive-count { background: var(--grey-soft); color: var(--grey); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+.archive-hint { font-size: 13px; }
+.archive[open] > summary { margin-bottom: 12px; }
 .badge.screening { background: var(--blue-soft); color: var(--blue); }
 
 .table-link { color: inherit; text-decoration: none; }

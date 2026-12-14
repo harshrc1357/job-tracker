@@ -60,8 +60,10 @@ describe("Screening applications", () => {
     await addEmail({ threadId: "s1", category: "Screening", role: null });
     await link();
     const rows = await loadAppRows(db as never);
-    expect(pipelineApps(rows, "screening")).toHaveLength(1);
-    expect(pipelineApps(rows, "active")).toHaveLength(1);
+    // The emails above are from 1 Sep 2026: a few days on, nothing is archived yet.
+    const now = new Date(Date.UTC(2026, 8, 5, 12));
+    expect(pipelineApps(rows, "screening", now)).toHaveLength(1);
+    expect(pipelineApps(rows, "active", now)).toHaveLength(1);
   });
 
   test("keep their stage when a later email is taken out and the application is rebuilt", async () => {

@@ -32,10 +32,11 @@ All companies, people and emails in these images are invented.
   you in a Review queue instead of guessing.
 - **Reminds** you on Telegram about Screening, Assessment, Interview and Offer mail, and again
   as a due date gets close.
-- **Shows** a Pipeline, an Applications list with a "Ghosted" filter (no mail for 30+ days),
-  an Inbox, a timeline for each Application and the Review queue.
+- **Shows** a Pipeline (live Applications on top; Rejected ones and ones with no mail for 45+
+  days in an "Archived" dropdown below), an Applications list with a "Ghosted" filter (no mail
+  for 30+ days), an Inbox, a timeline for each Application and the Review queue.
 
-The words used here (Application, Employer, Via, Linker, Ghosted) are defined in
+The words used here (Application, Employer, Via, Linker, Ghosted, Archived) are defined in
 [GLOSSARY.md](GLOSSARY.md). The cases the Linker handles are in
 [docs/linking-scenarios.md](docs/linking-scenarios.md).
 

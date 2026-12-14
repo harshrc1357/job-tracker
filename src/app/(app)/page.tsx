@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db, isDbConfigured } from "@/db/client";
 import { loadAppRows } from "@/lib/link/actions";
-import { PIPELINE_FILTERS, daysQuiet, isGhosted, pipelineApps, pipelineCounts, type AppRow, type PipelineFilter } from "@/lib/link/views";
+import { ARCHIVE_AFTER_DAYS, PIPELINE_FILTERS, daysQuiet, isGhosted, pipelineCounts, pipelineSections, type AppRow, type PipelineFilter } from "@/lib/link/views";
 import { MANUAL_STAGE_FLAG, STAGES } from "@/lib/link/types";
 import { shortDate } from "@/lib/format";
 import { Notice } from "./Notice";
@@ -24,10 +24,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   } catch {
     return <Notice>Couldn&apos;t reach the database. Check DATABASE_URL.</Notice>;
   }
-  const counts = pipelineCounts(rows);
-  const shell = await loadShellCounts(db, rows);
-  const cards = pipelineApps(rows, filter);
   const now = new Date();
+  const counts = pipelineCounts(rows, now);
+  const shell = await loadShellCounts(db, rows);
+  const { active, archived } = pipelineSections(rows, filter, now);
+  const card = (a: AppRow) => <PipelineCard key={a.id} app={a} quietDays={isGhosted(a, now) ? daysQuiet(a, now) : null} />;
 
   return (
     <>
@@ -39,18 +40,28 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           </Link>
         ))}
       </div>
-      {cards.length === 0 ? (
+      {active.length > 0 ? (
+        <div className="cards">{active.map(card)}</div>
+      ) : (
         <Notice>
           {rows.length === 0
             ? "No applications yet. Once the linker has run, applications that move past Applied show up here."
-            : "Nothing here. Applied-only applications live on the Applications tab."}
+            : archived.length > 0
+              ? "Nothing active here. What is left is in the archive below."
+              : "Nothing here. Applied-only applications live on the Applications tab."}
         </Notice>
-      ) : (
-        <div className="cards">
-          {cards.map((a) => (
-            <PipelineCard key={a.id} app={a} quietDays={isGhosted(a, now) ? daysQuiet(a, now) : null} />
-          ))}
-        </div>
+      )}
+      {archived.length > 0 && (
+        // A native <details>: it opens on click with no script, and stays closed until then.
+        <details className="archive">
+          <summary>
+            <span className="chevron" aria-hidden="true" />
+            <span className="archive-title">Archived</span>
+            <span className="archive-count">{archived.length}</span>
+            <span className="archive-hint">Rejected, or no email for {ARCHIVE_AFTER_DAYS}+ days</span>
+          </summary>
+          <div className="cards">{archived.map(card)}</div>
+        </details>
       )}
     </>
   );
