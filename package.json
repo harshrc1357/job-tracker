@@ -49,6 +49,9 @@
   "overrides": {
     "next": {
       "postcss": "^8.5.31"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
     }
   }
 }
