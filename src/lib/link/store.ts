@@ -7,10 +7,11 @@
 
 import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
-import { applications, jobApplications, reviewItems } from "@/db/schema";
+import { applications, employerAliases, jobApplications, reviewItems } from "@/db/schema";
 import { STAFFING_CATEGORY } from "@/lib/categories";
 import { planLinks, type LinkableEmail, type TrackedApplication, type WaitingJobDescription } from "./planLinks";
 import { kindOf } from "./kindOf";
+import { setOwnerAliases } from "./normalize";
 import { STAGES, movesProcessForward, type Stage } from "./types";
 
 // Any drizzle Postgres database: postgres-js in production, PGlite in tests.
@@ -25,6 +26,71 @@ const DEFAULT_LIMIT = 500;
 function addressOf(from: string | null): string {
   const m = from?.match(/<([^<>]+)>/);
   return (m ? m[1] : from ?? "").trim().toLowerCase();
+}
+
+// The owner's own employer aliases, from the database. Call before any employer comparison: until
+// then only the built-in aliases in normalize.ts apply. Not inside a transaction: on a database
+// that has not run migrate:employer-aliases yet the table is missing, and linking carries on
+// with the built-in aliases alone rather than failing.
+export async function loadEmployerAliases(db: Db): Promise<void> {
+  try {
+    setOwnerAliases(await db.select({ alias: employerAliases.alias, employer: employerAliases.employer }).from(employerAliases));
+  } catch (err) {
+    if (!isMissingTable(err)) throw err;
+    setOwnerAliases([]);
+  }
+}
+
+// Postgres "undefined_table". Drizzle wraps the driver's error, so look at its cause too.
+function isMissingTable(err: unknown): boolean {
+  const code = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? (e as { code: unknown }).code : undefined);
+  const cause = typeof err === "object" && err !== null && "cause" in err ? (err as { cause: unknown }).cause : undefined;
+  return code(err) === "42P01" || code(cause) === "42P01";
+}
+
+// Every stored application as the Linker sees it, with the Gmail threads of its linked emails.
+export async function loadTrackedApplications(db: Db): Promise<TrackedApplication[]> {
+  const stored = await db.select().from(jobApplications);
+  const threadRows = await db
+    .select({ appId: applications.jobApplicationId, threadId: applications.threadId })
+    .from(applications)
+    .where(and(isNotNull(applications.jobApplicationId), isNotNull(applications.threadId)));
+  const threads = new Map<number, Set<string>>();
+  for (const t of threadRows) {
+    if (t.appId === null || t.threadId === null) continue;
+    (threads.get(t.appId) ?? threads.set(t.appId, new Set()).get(t.appId)!).add(t.threadId);
+  }
+
+  return stored.map((a) => ({
+    id: a.id,
+    employer: a.employer,
+    role: a.role,
+    stage: (STAGES as readonly string[]).includes(a.stage) ? (a.stage as Stage) : "Applied",
+    rejected: a.status === "rejected",
+    appliedAt: a.appliedAt,
+    firstSeenAt: a.firstSeenAt,
+    threadIds: [...(threads.get(a.id) ?? [])],
+    via: a.via,
+    round: a.interviewRound,
+    flags: a.flags,
+    lastActivityAt: a.lastActivityAt,
+  }));
+}
+
+// A stored email as the Linker sees it. `owner` is the lower-cased owner address, or null.
+export function linkableEmail(r: typeof applications.$inferSelect, owner: string | null): LinkableEmail {
+  return {
+    emailId: r.id,
+    threadId: r.threadId,
+    // Only what the classifier read. `company` is a display name with a sender fallback.
+    employer: r.employer,
+    role: r.role,
+    via: r.via,
+    kind: kindOf(r),
+    fromMe: owner !== null && addressOf(r.fromEmail) === owner,
+    receivedAt: r.receivedAt,
+    round: r.interviewRound,
+  };
 }
 
 export async function linkPendingEmails(
@@ -63,44 +129,9 @@ export async function linkPendingEmails(
     .limit(opts.limit ?? DEFAULT_LIMIT);
   if (pending.length === 0) return summary;
 
-  const stored = await db.select().from(jobApplications);
-  const threadRows = await db
-    .select({ appId: applications.jobApplicationId, threadId: applications.threadId })
-    .from(applications)
-    .where(and(isNotNull(applications.jobApplicationId), isNotNull(applications.threadId)));
-  const threads = new Map<number, Set<string>>();
-  for (const t of threadRows) {
-    if (t.appId === null || t.threadId === null) continue;
-    (threads.get(t.appId) ?? threads.set(t.appId, new Set()).get(t.appId)!).add(t.threadId);
-  }
-
-  const existing: TrackedApplication[] = stored.map((a) => ({
-    id: a.id,
-    employer: a.employer,
-    role: a.role,
-    stage: (STAGES as readonly string[]).includes(a.stage) ? (a.stage as Stage) : "Applied",
-    rejected: a.status === "rejected",
-    appliedAt: a.appliedAt,
-    firstSeenAt: a.firstSeenAt,
-    threadIds: [...(threads.get(a.id) ?? [])],
-    via: a.via,
-    round: a.interviewRound,
-    flags: a.flags,
-    lastActivityAt: a.lastActivityAt,
-  }));
-
-  const emails: LinkableEmail[] = pending.map((r) => ({
-    emailId: r.id,
-    threadId: r.threadId,
-    // Only what the classifier read. `company` is a display name with a sender fallback.
-    employer: r.employer,
-    role: r.role,
-    via: r.via,
-    kind: kindOf(r),
-    fromMe: owner !== null && addressOf(r.fromEmail) === owner,
-    receivedAt: r.receivedAt,
-    round: r.interviewRound,
-  }));
+  await loadEmployerAliases(db);
+  const existing = await loadTrackedApplications(db);
+  const emails = pending.map((r) => linkableEmail(r, owner));
 
   // Job descriptions stored earlier wait, unlinked, for their thread to become an Application.
   // Only threads where something is moving forward in this batch can adopt them.

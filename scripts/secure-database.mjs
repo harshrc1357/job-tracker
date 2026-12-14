@@ -37,7 +37,7 @@ import { sslOption } from "../src/db/ssl.ts";
 
 // Every table the app owns. Listed explicitly rather than discovered so a table that
 // genuinely SHOULD be public later has to be removed from this list on purpose.
-const TABLES = ["applications", "google_auth", "ignored_messages", "job_applications", "link_examples", "llm_usage", "message_failures", "review_items", "sync_state"];
+const TABLES = ["applications", "employer_aliases", "google_auth", "ignored_messages", "job_applications", "link_examples", "llm_usage", "message_failures", "review_items", "sync_state"];
 
 // The two roles PostgREST authenticates as. service_role is omitted on purpose.
 const PUBLIC_ROLES = ["anon", "authenticated"];

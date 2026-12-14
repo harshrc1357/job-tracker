@@ -20,6 +20,24 @@ const EMPLOYER_ALIASES: Record<string, string> = {
   "cedar fellowship": "cedar",
 };
 
+// Aliases from the owner's own mail are private. They live in the database (employer_aliases),
+// never in this public file, and whoever runs the Linker loads them first (loadEmployerAliases in
+// store.ts). Until then only the list above applies. Keys and names are already normalised.
+let ownerAliases: ReadonlyMap<string, string> = new Map();
+
+export function setOwnerAliases(rows: readonly { alias: string; employer: string }[]): void {
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const from = cleanEmployerName(row.alias);
+    const to = cleanEmployerName(row.employer);
+    if (!from || !to) continue;
+    const key = dropTrailingKindWords(from);
+    const name = EMPLOYER_ALIASES[to] ?? dropTrailingKindWords(to);
+    if (key !== name) map.set(key, name);
+  }
+  ownerAliases = map;
+}
+
 const CORP_SUFFIX = /\b(inc|incorporated|llc|ltd|corp|corporation|co|company|plc|gmbh|limited)\b\.?/g;
 
 // A web address on a name: "Ravenna.io, Inc." is Ravenna.
@@ -82,6 +100,12 @@ const NON_ROLE_PHRASES = [
   /^opportunity (at|with)\b/,
   // A whole role that names a kind of call or a placeholder, never a job.
   /^(job title|opportunity|strategy session|profile evaluation)$/,
+  // A line about the next step of a process, copied from the mail ("Larkspur Global - Application Next Steps").
+  /\bnext (steps|round)\b/,
+  /^(interview|assessment|screening) (invitation|invite|request)$/,
+  /^schedule (an?|your)\b/,
+  // The step on its own: "Technical Assessment".
+  /^(an? |the )?(technical |coding |online |take-?home )?(assessment|interview|screening)$/,
 ];
 
 export function isNonRole(role: string | null, employer: string | null): boolean {
@@ -89,8 +113,9 @@ export function isNonRole(role: string | null, employer: string | null): boolean
   if (isTemplateText(role)) return true;
   const named = normalizeEmployer(role);
   if (named !== null && named === normalizeEmployer(employer)) return true;
-  // "Pinecrest Caring role": the employer's name plus the word "role".
-  const bare = normalizeEmployer(role.replace(/\s+role$/i, ""));
+  // "Pinecrest Caring role", "Juniper Fellowship Application", "Brightfen Assessment": the employer's
+  // name plus a word for the mail, not a job.
+  const bare = normalizeEmployer(role.replace(/\s+(role|application|assessment)$/i, ""));
   if (bare !== null && bare !== named && bare === normalizeEmployer(employer)) return true;
   const lower = role.toLowerCase();
   return NON_ROLE_PHRASES.some((phrase) => phrase.test(lower));
@@ -109,6 +134,16 @@ export function withoutNonNames<T extends { employer: string | null; role: strin
 }
 
 export function normalizeEmployer(raw: string | null): string | null {
+  const cleaned = cleanEmployerName(raw);
+  if (!cleaned) return null;
+  // The alias table is checked first: "Amazon Web Services" must not lose a word below.
+  if (EMPLOYER_ALIASES[cleaned]) return EMPLOYER_ALIASES[cleaned];
+  const name = dropTrailingKindWords(cleaned);
+  return ownerAliases.get(name) ?? name;
+}
+
+// The name in lower case with punctuation, legal suffixes, "the" and a "via" platform taken off.
+function cleanEmployerName(raw: string | null): string | null {
   if (!raw) return null;
   // "Hewlett Packard Enterprise (HPE)": the note in brackets is a second name or a parent.
   const withoutNote = raw.replace(/\([^)]*\)/g, " ");
@@ -125,9 +160,7 @@ export function normalizeEmployer(raw: string | null): string | null {
     // "Acme via Greenhouse": what follows "via" is the platform that carried the mail.
     .replace(/\s+via\s+.*$/, "")
     .trim();
-  if (!cleaned) return null;
-  // The alias table is checked first: "Amazon Web Services" must not lose a word below.
-  return EMPLOYER_ALIASES[cleaned] ?? dropTrailingKindWords(cleaned);
+  return cleaned || null;
 }
 
 export function isAtsName(raw: string | null): boolean {
@@ -186,7 +219,9 @@ const ABBREVIATIONS: Record<string, string[]> = {
   iii: ["3"],
 };
 
-const STOP = new Set(["the", "a", "an", "of", "and", "for", "to", "in", "at", "with", "role", "position", "job", "new", "grad"]);
+// "Interview" is what the mail is about, not part of the title: "Jr. AI Engineer Interview" is the
+// Junior AI Engineer role.
+const STOP = new Set(["the", "a", "an", "of", "and", "for", "to", "in", "at", "with", "role", "position", "job", "new", "grad", "interview"]);
 
 // Spring/Summer/Fall/Winter and years distinguish separate openings of the same title,
 // so they must never be dropped as noise.
@@ -210,6 +245,26 @@ export function roleTokens(raw: string | null): string[] {
   return [...new Set(out)];
 }
 
+// Parts of a title joined by " - ", " | " or ": ".
+const segmentsOf = (raw: string) => raw.split(/\s+[-\u2013\u2014|]\s+|\s*\|\s*|:\s+/).map((s) => s.trim()).filter(Boolean);
+
+// How alike two roles count when one is the other's title behind a requisition code and a department.
+const TITLE_BEHIND_PREFIX = 0.9;
+
+// "20417 IT - NWHS - Data Platform Architect - AI Engineer" is the title "Data Platform Architect -
+// AI Engineer" behind a requisition code and a department. The title must be the whole
+// tail of the longer role and have at least three words, and at least two segments must sit in front
+// of it: one segment is a team ("Security - Software Engineer Intern"), which tells openings apart.
+function titleBehindPrefix(longer: string, shorter: string): boolean {
+  const long = segmentsOf(longer);
+  const short = segmentsOf(shorter);
+  if (long.length - short.length < 2) return false;
+  const want = roleTokens(shorter);
+  if (want.length < 3) return false;
+  const tail = new Set(roleTokens(long.slice(long.length - short.length).join(" ")));
+  return tail.size === want.length && want.every((t) => tail.has(t));
+}
+
 // 0..1. Different term or year is a hard 0: Spring 2027 and Summer 2026 are two roles.
 export function roleSimilarity(a: string | null, b: string | null): number {
   const ta = roleTokens(a);
@@ -225,6 +280,7 @@ export function roleSimilarity(a: string | null, b: string | null): number {
   const sb = new Set(tb);
   const inter = [...sa].filter((x) => sb.has(x)).length;
   const union = new Set([...sa, ...sb]).size;
+  if (a && b && (titleBehindPrefix(a, b) || titleBehindPrefix(b, a))) return Math.max(inter / union, TITLE_BEHIND_PREFIX);
   // Each side carries a qualifier the other lacks ("Security" vs "Core Eng", "Backend" vs
   // "Frontend"): same title, different opening. Splitting is cheap, merging is not.
   if (inter < sa.size && inter < sb.size) return Math.min(inter / union, 0.45);

@@ -3,6 +3,7 @@ import { db, isDbConfigured } from "@/db/client";
 import { applications, jobApplications, reviewItems } from "@/db/schema";
 import { shortDate } from "@/lib/format";
 import { loadAppRows } from "@/lib/link/actions";
+import { loadEmployerAliases } from "@/lib/link/store";
 import { hasUsableEmployer, sameEmployer } from "@/lib/link/normalize";
 import { reviewChoices } from "@/lib/link/reviewChoices";
 import { Notice } from "../Notice";
@@ -14,6 +15,7 @@ type Candidate = { applicationId: number; score: number };
 
 // Sequential on purpose: the pooled connection allows one query at a time.
 async function loadReview() {
+  await loadEmployerAliases(db);
   const items = await db
     .select({
       id: reviewItems.id, evidence: reviewItems.evidence, confidence: reviewItems.confidence, candidates: reviewItems.candidates,

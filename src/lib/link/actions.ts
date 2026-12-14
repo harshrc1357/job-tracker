@@ -57,7 +57,7 @@ async function example(tx: Tx, e: typeof linkExamples.$inferInsert) {
 
 // Recomputes an application's stage, dates and flags from the emails linked to it, so an
 // override can never leave stale aggregates. A manually set stage is respected.
-async function rebuild(tx: Tx, appId: number) {
+export async function rebuild(tx: Tx, appId: number) {
   const emails = await tx
     .select()
     .from(applications)

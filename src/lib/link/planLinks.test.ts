@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { setOwnerAliases } from "./normalize";
 import { planLinks, type LinkableEmail, type TrackedApplication } from "./planLinks";
 
 const day = (n: number) => new Date(Date.UTC(2026, 8, 1 + n, 12));
@@ -346,5 +347,99 @@ describe("planLinks: an Application stored with a role that is not a job title",
     expect(byEmail(plan, interview.emailId)).toMatchObject({ outcome: "attached", applicationId: 1 });
     expect(plan.apps).toHaveLength(1);
     expect(plan.apps[0].role).toBe("Data Scientist I");
+  });
+});
+
+// Rejections that sat in Review while the card they belonged to stayed open on Pipeline. Each one trips
+// over what real mail did; the names are invented.
+describe("planLinks: a rejection finds the Pipeline card that real mail used to hide it from", () => {
+  const rejection = (over: Partial<LinkableEmail> = {}) => email({ kind: "rejection", receivedAt: day(10), ...over });
+  const closed = (plan: ReturnType<typeof planLinks>, id: number) => plan.apps.find((a) => a.id === id)!.rejected;
+  // As loaded from the owner's employer_aliases table.
+  beforeEach(() =>
+    setOwnerAliases([
+      { alias: "Tidewater Roads, LLC", employer: "Harbor Camp" },
+      { alias: "The VX People Ops Team", employer: "The Vexley Index" },
+    ]),
+  );
+  afterEach(() => setOwnerAliases([]));
+
+  test("a requisition code and a department in front of the role", () => {
+    const r = rejection({ employer: "Alderwood", role: "20417 IT - NWHS - Data Platform Architect - AI Engineer" });
+    const plan = planLinks([r], [tracked({ id: 3, stage: "Screening", role: "Data Platform Architect - AI Engineer" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "attached", applicationId: 3, flagged: false });
+    expect(closed(plan, 3)).toBe(true);
+  });
+
+  test("a stored role that is only a line from the mail leaves the card role-less, so it takes the rejection and its role", () => {
+    const r = rejection({ employer: "Larkspur Global Hospitality", role: "Full Stack AI Engineer" });
+    const plan = planLinks([r], [tracked({ id: 4, employer: "Larkspur Global Hospitality", stage: "Assessment", role: "Larkspur Global - Application Next Steps" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "attached", applicationId: 4, flagged: true });
+    expect(closed(plan, 4)).toBe(true);
+    expect(plan.apps.find((a) => a.id === 4)!.role).toBe("Full Stack AI Engineer");
+  });
+
+  test("'Jr. AI Engineer Interview' on the card is the Junior AI Engineer role in the rejection, and the other card of that company is left alone", () => {
+    const r = rejection({ employer: "ORBIT", role: "Junior AI Engineer" });
+    const plan = planLinks([r], [
+      tracked({ id: 5, employer: "GetOrbit (Orbit)", stage: "Interview", role: "Interview for Next Round with VP of Engineering" }),
+      tracked({ id: 6, employer: "Orbit (Alex x Sam)", stage: "Screening", role: "Jr. AI Engineer Interview" }),
+    ]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "attached", applicationId: 6, flagged: false });
+    expect(closed(plan, 6)).toBe(true);
+    expect(closed(plan, 5)).toBe(false);
+  });
+
+  test("the employer spelled another way in the rejection, known from the owner's aliases", () => {
+    const r = rejection({ employer: "Tidewater Roads, LLC", role: "Junior AI Engineering Intern" });
+    const plan = planLinks([r], [tracked({ id: 7, employer: "Harbor Camp", stage: "Assessment", role: "Junior AI Engineering Intern" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "attached", applicationId: 7 });
+    expect(closed(plan, 7)).toBe(true);
+  });
+
+  test("...but a different role from that employer does not close it: 'AI Intern' is not 'Junior AI Engineering Intern'", () => {
+    const r = rejection({ employer: "Tidewater Roads, LLC", role: "AI Intern" });
+    const plan = planLinks([r], [tracked({ id: 7, employer: "Harbor Camp", stage: "Assessment", role: "Junior AI Engineering Intern" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "review" });
+    expect(closed(plan, 7)).toBe(false);
+  });
+
+  test("a rejection that names no role and comes from the sender's team name closes the only open card", () => {
+    const r = rejection({ employer: "The VX People Ops Team", role: null });
+    const plan = planLinks([r], [tracked({ id: 8, employer: "The Vexley Index", stage: "Assessment", role: null })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "attached", applicationId: 8, flagged: true });
+    expect(closed(plan, 8)).toBe(true);
+  });
+
+  // What must keep going to Review.
+  test("a rejection for a role no card has stays in Review, however many cards the employer has", () => {
+    const r = rejection({ employer: "Frostline", role: "AI Associate, Office of the CEO" });
+    const plan = planLinks([r], [
+      tracked({ id: 9, employer: "Frostline", stage: "Assessment", role: "Software Engineer Intern (AI / ML) - Summer 2027" }),
+      tracked({ id: 10, employer: "Frostline", stage: "Assessment", role: "Software Engineer Intern (Core Engineering/Security)" }),
+    ]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "review" });
+    expect(closed(plan, 9) || closed(plan, 10)).toBe(false);
+  });
+
+  test("a rejection whose role only loosely matches stays in Review", () => {
+    const r = rejection({ employer: "nano9", role: "AI/ML Engineer, Internal Platforms" });
+    const plan = planLinks([r], [tracked({ id: 11, employer: "nano9", stage: "Assessment", role: "AI/ML Engineer" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "review" });
+    expect(closed(plan, 11)).toBe(false);
+  });
+
+  test("the rejection of the same company's older application, from before this one started, does not close it", () => {
+    const r = rejection({ employer: "Tidewater Roads, LLC", role: "AI Platform Engineer", receivedAt: day(-40) });
+    const plan = planLinks([r], [tracked({ id: 7, employer: "Harbor Camp", stage: "Assessment", role: "AI Platform Engineer", firstSeenAt: day(0), appliedAt: day(0) })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "review" });
+    expect(closed(plan, 7)).toBe(false);
+  });
+
+  test("without the owner's alias the two spellings stay two employers, and the rejection waits in Review", () => {
+    setOwnerAliases([]);
+    const r = rejection({ employer: "Tidewater Roads, LLC", role: "Junior AI Engineering Intern" });
+    const plan = planLinks([r], [tracked({ id: 7, employer: "Harbor Camp", stage: "Assessment", role: "Junior AI Engineering Intern" })]);
+    expect(byEmail(plan, r.emailId)).toMatchObject({ outcome: "review" });
   });
 });

@@ -67,6 +67,14 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 50. You detach the Screening email (or the job description) of such an Application → the whole Gmail thread leaves it, the Screening email goes to Review like any detached email, and the job descriptions go back to the Inbox. A job description never reaches Review.
 51. A Screening from the same agency names no role → it attaches, flagged, when exactly one Application is open at that agency, and goes to Review when two are. The agency is one Employer for all its roles, so this is the ordinary single-candidate rule. A different named role is a new Application.
 
+## Rejections that reach the right card
+52. The rejection's role carries a requisition number or department in front of the title ("20417 IT - NWHS - Data Platform Architect - AI Engineer") → it matches the Application whose role is the title alone, so the card closes.
+53. The Application's stored role is only a line from the mail ("Larkspur Global - Application Next Steps", "Brightfen Assessment") → it counts as no role. A rejection naming the real role attaches, and the Application takes that role.
+54. The role ends in "Interview" ("Jr. AI Engineer Interview") → the word is ignored when roles are compared.
+55. The rejection comes from another name for the Employer, such as the legal entity behind a brand → it attaches only if that pair is saved in the `employer_aliases` table. These pairs name real companies, so they live in your database, never in this public repository. Add one with `INSERT INTO employer_aliases (alias, employer) VALUES ('Legal Name, LLC', 'Brand')`; the next sync uses it.
+56. A rejection went to Review because its Application did not exist yet, or because a fix or an alias came later → every sync that links something retries the rejections that arrived in Review in the last 30 days (up to 50 a run). One that now links closes its Application where it stood and resolves its Review item. Retrying never creates an Application, never touches anything but rejections, and leaves an item you already answered alone. A loose match still waits for you.
+57. Older rejections in Review → `npm run retry:rejections -- --dry-run` lists what would link; drop `--dry-run` to link them. `--days=N` and `--email=ids` narrow it.
+
 ## Where each scenario is tested
 - Linker (`src/lib/link/decideLink.test.ts`): 1-11, 13-18, 20-21, 24, 26-29, 31-34, 39, 48. Scenario 12 (req ids) is exercised through role matching.
 - Screening and Staffing/recruiter: 45 in `store.test.ts`, `actions.test.ts` and `prompt.test.ts`; 46-49 in `decideLink.test.ts`, `planLinks.test.ts` (adoption) and `store.test.ts` (real SQL); 50 in `actions.test.ts`; 51 in `decideLink.test.ts`. What the model actually answers for 45–46 is only measured by `npm run eval:extraction`.
@@ -74,3 +82,4 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 - Own replies and ignored mail (`decideLink.test.ts`): 35, 36, 38.
 - Classifier extraction (T4): 19 (forwarded blocks), 40 (mail not addressed to the owner), and employer extraction for 13-15.
 - Sync integration (T5): 41-43. Overrides (T7): 44.
+- Rejections reaching the right card: 52-55 in `normalize.test.ts` and `planLinks.test.ts`; 55 also in `employerAliases.test.ts` and `store.test.ts` (real SQL); 56-57 in `retry.test.ts`.

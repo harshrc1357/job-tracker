@@ -115,6 +115,18 @@ export const linkExamples = pgTable("link_examples", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// One company, spelled two ways in the owner's mail (a rejection signed by a subsidiary or a team,
+// for the company the other mail names). Private: these come from the owner's own job search, so
+// they live here and never in the public source. The Linker loads them before every run.
+export const employerAliases = pgTable("employer_aliases", {
+  id: serial("id").primaryKey(),
+  // The name as some mail spells it.
+  alias: text("alias").notNull().unique(),
+  // The name the owner's Applications use for that employer.
+  employer: text("employer").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Emails the linker would not decide (confidence < 0.70), waiting for one tap.
 export const reviewItems = pgTable("review_items", {
   id: serial("id").primaryKey(),
