@@ -78,7 +78,8 @@ body {
 }
 @media (max-width: 900px) {
   .stats {
-    grid-template-columns: repeat(3, 1fr);
+    /* minmax(0, ...) lets a column shrink below its longest word; plain 1fr cannot. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .grid-2 {
     grid-template-columns: 1fr !important;
@@ -123,6 +124,20 @@ body {
 }
 .stat-card.staffing .num {
   color: var(--coral);
+}
+/* Phones (after the base rules above, which it overrides): three columns of nine cards stay on screen, so the cards give up some padding. */
+@media (max-width: 480px) {
+  .stats {
+    gap: 10px;
+  }
+  .stat-card {
+    padding: 14px 12px;
+  }
+  .stat-card .label {
+    font-size: 12px;
+    /* Last resort: a long word wraps inside its card instead of spilling out of it. */
+    overflow-wrap: anywhere;
+  }
 }
 
 .panel {
@@ -677,7 +692,7 @@ tr:last-child td {
 .chip:hover { color: var(--ink); }
 .chip.active { background: var(--coral-soft); border-color: var(--coral); color: var(--coral); font-weight: 600; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 16px; }
 .pcard { display: block; background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--grey); border-radius: 16px; padding: 18px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgba(30, 25, 15, 0.05); }
 .pcard:hover { border-color: var(--ink-soft); }
 .pcard.s-screening { border-left-color: var(--blue); }
