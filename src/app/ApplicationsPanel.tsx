@@ -299,7 +299,15 @@ export function ApplicationsPanel({
         </div>
 
         <div className="split-detail">
-          {!selected && <div className="detail-empty">Select an email on the left to read it.</div>}
+          {!selected && (
+            // One child: .detail-empty is a flex container, and the spaces around a
+            // nested span would otherwise be dropped from the sentence.
+            <div className="detail-empty">
+              <span>
+                Select an email<span className="side-by-side-only"> on the left</span> to read it.
+              </span>
+            </div>
+          )}
           {selected && (
             <>
               <div className="detail-head">

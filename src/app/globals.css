@@ -366,6 +366,34 @@ tr:last-child td {
   font-weight: 600;
 }
 
+/* Phones: the title, the search box and the pills stack instead of sharing one row. Side by
+   side they need about 360px, so on a narrower panel the search box and its clear button were
+   pushed past the edge and clipped by the panel's overflow: hidden, and the pills piled up one
+   per line beside the title. After the base rules above, which it overrides. */
+@media (max-width: 600px) {
+  .panel-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+  .head-controls {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .search-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .tabs {
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+  .tab {
+    padding: 6px 10px;
+  }
+}
+
 /* Two-pane list + detail view, the same shape as clicking an email in a normal
    inbox. .split-list is the scrollable left rail, .split-detail is the reading
    pane on the right. */
@@ -544,6 +572,10 @@ tr:last-child td {
   }
   .split-detail {
     max-height: 480px;
+  }
+  /* The list is above the detail here, not beside it. */
+  .side-by-side-only {
+    display: none;
   }
 }
 
