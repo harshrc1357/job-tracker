@@ -248,8 +248,44 @@ export function roleTokens(raw: string | null): string[] {
 // Parts of a title joined by " - ", " | " or ": ".
 const segmentsOf = (raw: string) => raw.split(/\s+[-\u2013\u2014|]\s+|\s*\|\s*|:\s+/).map((s) => s.trim()).filter(Boolean);
 
-// How alike two roles count when one is the other's title behind a requisition code and a department.
+// How alike two roles count when one is the other's title behind a requisition code and a department,
+// or followed by the city it is in.
 const TITLE_BEHIND_PREFIX = 0.9;
+const TITLE_BEFORE_LOCATION = 0.9;
+
+// Tags a job board puts on a title to sell it, and how the job is worked. Neither names a different
+// opening: "Data Scientist - Remote" and "Data Scientist (Hiring Now!)" are both "Data Scientist".
+const SELLING_TAG = /[([]\s*(hiring now|now hiring|actively hiring|urgent(ly hiring)?|immediate (joiners?|start|hire)|apply now)\s*!*\s*[)\]]/gi;
+const WORK_MODE_TAG = /\(\s*(fully |100% )?(remote|hybrid|on-?site|in[- ]office)\s*\)/gi;
+const NOISE_SEGMENT = /^(\(?\s*(fully |100% )?(remote|hybrid|on-?site|in[- ]office)(\s*[-,(]?\s*(us|usa|united states)\)?)?\s*\)?|urgent(ly hiring)?|hiring now|now hiring|immediate joiners?)\s*!*$/i;
+
+function withoutTitleNoise(raw: string): string {
+  const tagless = raw.replace(SELLING_TAG, " ").replace(WORK_MODE_TAG, " ").replace(/\s+/g, " ").trim();
+  const kept = segmentsOf(tagless).filter((s) => !NOISE_SEGMENT.test(s));
+  return kept.length > 0 ? kept.join(" - ") : tagless;
+}
+
+const US_STATES = new Set("al ak az ar ca co ct de dc fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy".split(" "));
+
+// "Saint Paul, MN", "Austin, TX, USA", "USA".
+function isLocation(segment: string): boolean {
+  if (/^(usa?|united states( of america)?)$/i.test(segment)) return true;
+  const m = segment.match(/^[a-z][a-z .'-]*,\s*([a-z]{2})(,\s*(usa?|united states))?$/i);
+  return m !== null && US_STATES.has(m[1].toLowerCase());
+}
+
+// "Software Engineer, Platform - Saint Paul, MN, USA" is "Software Engineer, Platform" with its city
+// after it. Only when the other side names no place: two different cities are two openings.
+function titleBeforeLocation(longer: string, shorter: string): boolean {
+  const long = segmentsOf(longer);
+  const short = segmentsOf(shorter);
+  const extra = long.length - short.length;
+  if (extra < 1 || !long.slice(short.length).every(isLocation)) return false;
+  const want = roleTokens(shorter);
+  if (want.length < 2) return false;
+  const head = new Set(roleTokens(long.slice(0, short.length).join(" - ")));
+  return head.size === want.length && want.every((t) => head.has(t));
+}
 
 // "20417 IT - NWHS - Data Platform Architect - AI Engineer" is the title "Data Platform Architect -
 // AI Engineer" behind a requisition code and a department. The title must be the whole
@@ -266,7 +302,9 @@ function titleBehindPrefix(longer: string, shorter: string): boolean {
 }
 
 // 0..1. Different term or year is a hard 0: Spring 2027 and Summer 2026 are two roles.
-export function roleSimilarity(a: string | null, b: string | null): number {
+export function roleSimilarity(rawA: string | null, rawB: string | null): number {
+  const a = rawA && withoutTitleNoise(rawA);
+  const b = rawB && withoutTitleNoise(rawB);
   const ta = roleTokens(a);
   const tb = roleTokens(b);
   if (ta.length === 0 || tb.length === 0) return 0;
@@ -281,6 +319,7 @@ export function roleSimilarity(a: string | null, b: string | null): number {
   const inter = [...sa].filter((x) => sb.has(x)).length;
   const union = new Set([...sa, ...sb]).size;
   if (a && b && (titleBehindPrefix(a, b) || titleBehindPrefix(b, a))) return Math.max(inter / union, TITLE_BEHIND_PREFIX);
+  if (a && b && (titleBeforeLocation(a, b) || titleBeforeLocation(b, a))) return Math.max(inter / union, TITLE_BEFORE_LOCATION);
   // Each side carries a qualifier the other lacks ("Security" vs "Core Eng", "Backend" vs
   // "Frontend"): same title, different opening. Splitting is cheap, merging is not.
   if (inter < sa.size && inter < sb.size) return Math.min(inter / union, 0.45);

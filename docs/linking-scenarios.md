@@ -3,7 +3,7 @@
 Every scenario below becomes a test against the Linker (and Stage rules) before the code is written. Format: situation → expected result. "Ask" = Review item, nothing is auto-attached or auto-closed.
 
 ## Identity and grouping
-1. Reply arrives in a known Thread → attach, 1.00, silent.
+1. Reply arrives in a known Thread → attach, 1.00, silent (unless it clearly names another of your roles: scenario 59).
 2. Same Employer, two different Roles applied the same day → two Applications.
 3. New Thread, Employer + exact Role match, one open → attach, 0.90+.
 4. New Thread, Employer + Role match but two open Applications with near-equal Role → ask.
@@ -75,6 +75,11 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 56. A rejection went to Review because its Application did not exist yet, or because a fix or an alias came later → every sync that links something retries the rejections that arrived in Review in the last 30 days (up to 50 a run). One that now links closes its Application where it stood and resolves its Review item. Retrying never creates an Application, never touches anything but rejections, and leaves an item you already answered alone. A loose match still waits for you.
 57. Older rejections in Review → `npm run retry:rejections -- --dry-run` lists what would link; drop `--dry-run` to link them. `--days=N` and `--email=ids` narrow it.
 
+## Two roles at one employer
+58. You are in different stages for two roles at one employer → each is its own Application with its own stage. Mail naming a role moves or closes only that role; mail naming no role goes to Review while both are open, and to the one still open once the other is closed.
+59. Mail in one role's Gmail thread clearly names your other role there (role match 0.80+, and under 0.50 against the thread's own role) → it follows the role it names, flagged. If two other roles match it, it asks. Otherwise the thread still wins (scenario 1).
+60. A title with a selling tag ("(Hiring Now!)", "(Urgent)"), a work mode ("- Remote", "(Hybrid)") or a city after it ("- Austin, TX") is the same role as the bare title. Two different cities, years or terms stay two roles.
+
 ## Where each scenario is tested
 - Linker (`src/lib/link/decideLink.test.ts`): 1-11, 13-18, 20-21, 24, 26-29, 31-34, 39, 48. Scenario 12 (req ids) is exercised through role matching.
 - Screening and Staffing/recruiter: 45 in `store.test.ts`, `actions.test.ts` and `prompt.test.ts`; 46-49 in `decideLink.test.ts`, `planLinks.test.ts` (adoption) and `store.test.ts` (real SQL); 50 in `actions.test.ts`; 51 in `decideLink.test.ts`. What the model actually answers for 45–46 is only measured by `npm run eval:extraction`.
@@ -83,3 +88,4 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 - Classifier extraction (T4): 19 (forwarded blocks), 40 (mail not addressed to the owner), and employer extraction for 13-15.
 - Sync integration (T5): 41-43. Overrides (T7): 44.
 - Rejections reaching the right card: 52-55 in `normalize.test.ts` and `planLinks.test.ts`; 55 also in `employerAliases.test.ts` and `store.test.ts` (real SQL); 56-57 in `retry.test.ts`.
+- Two roles at one employer: 58-59 in `decideLink.test.ts`; 60 in `normalize.test.ts` and `decideLink.test.ts`.

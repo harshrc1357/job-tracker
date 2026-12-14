@@ -117,6 +117,31 @@ describe("roleSimilarity: a title behind a requisition code and a department", (
 });
 
 // The owner's own aliases live in their database, never in the source. Names here are invented.
+describe("roleSimilarity: tags and places on a title do not make it another role", () => {
+  test.each([
+    ["Intern - Gen AI Research Engineer (Hiring Now!)", "Intern - Gen AI Research Engineer"],
+    ["Data Scientist - Remote", "Data Scientist"],
+    ["Data Scientist (Remote)", "Data Scientist"],
+    ["Software Engineer II (Urgent)", "Software Engineer II"],
+    ["Software Engineer II - Urgently Hiring", "Software Engineer II"],
+    ["Software Engineer, Platform - Saint Paul, MN, USA", "Software Engineer, Platform"],
+    ["Backend Engineer - Austin, TX", "Backend Engineer"],
+    ["ML Engineer - Hybrid", "ML Engineer"],
+  ])("%s is %s", (a, b) => {
+    expect(roleSimilarity(a, b)).toBeGreaterThanOrEqual(0.8);
+  });
+
+  test.each([
+    ["Backend Engineer - Austin, TX", "Backend Engineer - Denver, CO"],
+    ["Senior AI Engineer 2026 - US", "Senior AI Engineer 2027 - US"],
+    ["Software Engineer Intern (AI / ML) - Summer 2027", "Software Engineer Intern (Core Engineering/Security)"],
+    ["Junior Software Engineer - Brightfen Residency", "AI Operations - Brightfen Residency"],
+    ["Data Scientist - Engineer, AI", "Data Scientist"],
+  ])("%s is not %s", (a, b) => {
+    expect(roleSimilarity(a, b)).toBeLessThan(0.8);
+  });
+});
+
 describe("owner aliases: one company spelled two ways in the owner's mail", () => {
   afterEach(() => setOwnerAliases([]));
 

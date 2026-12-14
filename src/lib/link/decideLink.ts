@@ -71,6 +71,8 @@ function decideNonTrivial(email: EmailFacts, apps: readonly OpenApplication[]): 
   }
   if (byThread.length === 1) {
     const [owner] = byThread;
+    const elsewhere = roleNamedElsewhere(email, owner, apps);
+    if (elsewhere) return elsewhere;
     // Only mail that moves a process forward reopens a rejected application. A duplicate
     // Applied confirmation, a reminder or a second rejection say nothing new.
     const reopen = owner.rejected && REOPENING_KINDS.includes(email.kind);
@@ -90,6 +92,20 @@ function decideNonTrivial(email: EmailFacts, apps: readonly OpenApplication[]): 
     return ask(decision.confidence, [], "every application at this employer started after this email");
   }
   return decision;
+}
+
+// A recruiter can raise your other role at the same employer in the thread of the first one.
+// When the email clearly names that other role, and not the thread's, it follows the role: a
+// rejection for one role must not close the other. Too close to call between them: ask.
+function roleNamedElsewhere(email: EmailFacts, owner: OpenApplication, apps: readonly OpenApplication[]): Decision | null {
+  if (!email.role || !owner.role || roleSimilarity(email.role, owner.role) >= WEAK) return null;
+  const others = apps.filter((a) => a.id !== owner.id && sameEmployer(a.employer, owner.employer));
+  const [best, second] = scoreRoles(email.role, others);
+  if (!best || best.score < STRONG) return null;
+  if (second && best.score - second.score < RIVAL_GAP) return ask(0.5, [best, second], "names another role at this employer than its thread's, and two match it");
+  const target = others.find((a) => a.id === best.applicationId)!;
+  const reopen = target.rejected && REOPENING_KINDS.includes(email.kind);
+  return attach(target.id, 0.85, "names another of your roles at this employer than its thread's; follows the role", { flagged: true, reopen });
 }
 
 function scoreRoles(role: string | null, candidates: readonly OpenApplication[]): Candidate[] {
