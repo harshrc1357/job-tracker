@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   splitApplication: vi.fn(),
   mergeApplications: vi.fn(),
   resolveReview: vi.fn(),
+  dismissDuplicate: vi.fn(),
+  // The cards the database holds, for the duplicate actions' existence check.
+  existingIds: [] as number[],
 }));
 
 vi.mock("next/headers", () => ({
@@ -17,18 +20,28 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("@/db/client", () => ({ db: {} }));
+vi.mock("@/db/client", () => ({
+  db: {
+    select: () => ({
+      from: () => ({ where: async () => mocks.existingIds.map((id) => ({ id })) }),
+    }),
+  },
+}));
 vi.mock("@/lib/link/actions", () => ({
   setStage: mocks.setStage,
   detachEmail: mocks.detachEmail,
   splitApplication: mocks.splitApplication,
   mergeApplications: mocks.mergeApplications,
   resolveReview: mocks.resolveReview,
+  dismissDuplicate: mocks.dismissDuplicate,
 }));
 
+import { revalidatePath } from "next/cache";
 import {
   detachEmailAction,
+  dismissDuplicateAction,
   mergeAction,
+  mergeDuplicateAction,
   resolveReviewAction,
   setStageAction,
   splitAction,
@@ -50,12 +63,15 @@ const CALLS: [string, () => Promise<void>][] = [
   ["splitAction", () => splitAction(form({ appId: "1", emailId: "2" }))],
   ["mergeAction", () => mergeAction(form({ appId: "1", intoId: "2" }))],
   ["resolveReviewAction", () => resolveReviewAction(form({ itemId: "1", choice: "ignore" }))],
+  ["mergeDuplicateAction", () => mergeDuplicateAction(form({ foldId: "1", keepId: "2" }))],
+  ["dismissDuplicateAction", () => dismissDuplicateAction(form({ foldId: "1", keepId: "2" }))],
 ];
 
 beforeEach(() => {
   process.env.SESSION_SECRET = "test-secret-with-enough-length-0123456789";
   process.env.OWNER_EMAIL = OWNER;
   mocks.cookie = undefined;
+  mocks.existingIds = [1, 2];
 });
 
 afterEach(() => {
@@ -65,7 +81,14 @@ afterEach(() => {
 });
 
 const writes = () =>
-  [mocks.setStage, mocks.detachEmail, mocks.splitApplication, mocks.mergeApplications, mocks.resolveReview].reduce(
+  [
+    mocks.setStage,
+    mocks.detachEmail,
+    mocks.splitApplication,
+    mocks.mergeApplications,
+    mocks.resolveReview,
+    mocks.dismissDuplicate,
+  ].reduce(
     (total, fn) => total + fn.mock.calls.length,
     0
   );
@@ -106,5 +129,47 @@ describe("server actions", () => {
     mocks.cookie = await createSessionToken(OWNER);
     await expect(setStageAction(form({ appId, stage: "Rejected" }))).rejects.toThrow("bad id");
     expect(writes()).toBe(0);
+  });
+});
+
+// A duplicate suggestion can be stale: the same card sits in two suggestions and one was
+// merged already, or the form was sent twice. Then the click only refreshes the list.
+describe("duplicate suggestions that went stale", () => {
+  beforeEach(async () => {
+    mocks.cookie = await createSessionToken(OWNER);
+  });
+
+  test("Merge folds one card into the other while both exist", async () => {
+    await mergeDuplicateAction(form({ foldId: "1", keepId: "2" }));
+    expect(mocks.mergeApplications).toHaveBeenCalledWith(expect.anything(), 1, 2);
+  });
+
+  test.each([
+    ["the card to fold is", [2]],
+    ["the card to keep is", [1]],
+    ["both cards are", []],
+  ])("Merge does nothing but refresh once %s gone", async (_gone, ids) => {
+    mocks.existingIds = ids;
+    await expect(mergeDuplicateAction(form({ foldId: "1", keepId: "2" }))).resolves.toBeUndefined();
+    expect(mocks.mergeApplications).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+
+  test("Not the same records the pair while both exist", async () => {
+    await dismissDuplicateAction(form({ foldId: "1", keepId: "2" }));
+    expect(mocks.dismissDuplicate).toHaveBeenCalledWith(expect.anything(), 1, 2);
+  });
+
+  test("Not the same does nothing but refresh once a card is gone", async () => {
+    mocks.existingIds = [2];
+    await expect(dismissDuplicateAction(form({ foldId: "1", keepId: "2" }))).resolves.toBeUndefined();
+    expect(mocks.dismissDuplicate).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+
+  test("a card is never merged into itself", async () => {
+    mocks.existingIds = [1];
+    await mergeDuplicateAction(form({ foldId: "1", keepId: "1" }));
+    expect(mocks.mergeApplications).not.toHaveBeenCalled();
   });
 });
