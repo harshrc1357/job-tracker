@@ -40,7 +40,7 @@ const LINK_BATCH_PER_RUN = 10;
 // Rejections that reached Review get another look while they are this recent, and at most this
 // many per run. Older ones are for a deliberate run of scripts/retry-rejections.mts.
 const RETRY_WINDOW_DAYS = 30;
-const RETRY_BATCH_PER_RUN = 50;
+const RETRY_BATCH_PER_RUN = 500;
 
 // How many individual errors get quoted in the Telegram alert before it truncates.
 const MAX_ALERT_ERRORS = 5;
@@ -364,7 +364,6 @@ export async function GET(req: NextRequest) {
     // sender-based guess, out of this path; scripts/link-history.mts links that after
     // re-extracting it. A linking failure never fails the sync: the emails are already
     // stored and simply stay unlinked until the next run.
-    let linkedSomething = false;
     if (hasTimeLeft()) {
       try {
         const linked = await linkPendingEmails(db, {
@@ -374,17 +373,17 @@ export async function GET(req: NextRequest) {
         });
         result.linked = linked.created + linked.attached;
         result.needsReview = linked.review;
-        linkedSomething = linked.processed > 0;
       } catch (err) {
         result.errors.push(`link: ${describe(err)}`);
       }
     }
 
-    // A rejection can land in Review before the Application it belongs to exists, or while that
-    // Application's role is still unread. When this run linked mail the Applications changed, so
-    // the recent rejections waiting in Review get another look. Same guard as linking: this never
-    // fails the sync, and an unchanged Review queue costs nothing.
-    if (linkedSomething && hasTimeLeft()) {
+    // A rejection can land in Review before the Application it belongs to exists, while that
+    // Application's role is still unread, or before you saved an alias or merged a card. So every
+    // run gives the recent rejections waiting in Review another look, whether or not it linked
+    // new mail. It only matches in memory and writes nothing unless one now links. Same guard as
+    // linking: this never fails the sync.
+    if (hasTimeLeft()) {
       try {
         const retried = await retryReviewedRejections(db, {
           ownerEmail: process.env.OWNER_EMAIL ?? null,

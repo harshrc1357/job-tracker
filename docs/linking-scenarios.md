@@ -72,13 +72,19 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 53. The Application's stored role is only a line from the mail ("Larkspur Global - Application Next Steps", "Brightfen Assessment") → it counts as no role. A rejection naming the real role attaches, and the Application takes that role.
 54. The role ends in "Interview" ("Jr. AI Engineer Interview") → the word is ignored when roles are compared.
 55. The rejection comes from another name for the Employer, such as the legal entity behind a brand → it attaches only if that pair is saved in the `employer_aliases` table. These pairs name real companies, so they live in your database, never in this public repository. Add one with `INSERT INTO employer_aliases (alias, employer) VALUES ('Legal Name, LLC', 'Brand')`; the next sync uses it.
-56. A rejection went to Review because its Application did not exist yet, or because a fix or an alias came later → every sync that links something retries the rejections that arrived in Review in the last 30 days (up to 50 a run). One that now links closes its Application where it stood and resolves its Review item. Retrying never creates an Application, never touches anything but rejections, and leaves an item you already answered alone. A loose match still waits for you.
+56. A rejection went to Review because its Application did not exist yet, or because a fix, an alias or a merge came later → every sync retries the rejections that arrived in Review in the last 30 days, newest first (up to 500 a run). One that now links closes its Application where it stood and resolves its Review item. Retrying never creates an Application, never touches anything but rejections, and leaves an item you already answered alone. A loose match still waits for you.
 57. Older rejections in Review → `npm run retry:rejections -- --dry-run` lists what would link; drop `--dry-run` to link them. `--days=N` and `--email=ids` narrow it.
 
 ## Two roles at one employer
 58. You are in different stages for two roles at one employer → each is its own Application with its own stage. Mail naming a role moves or closes only that role; mail naming no role goes to Review while both are open, and to the one still open once the other is closed.
 59. Mail in one role's Gmail thread clearly names your other role there (role match 0.80+, and under 0.50 against the thread's own role) → it follows the role it names, flagged. If two other roles match it, it asks. Otherwise the thread still wins (scenario 1).
 60. A title with a selling tag ("(Hiring Now!)", "(Urgent)"), a work mode ("- Remote", "(Hybrid)") or a city after it ("- Austin, TX") is the same role as the bare title. Two different cities, years or terms stay two roles.
+61. "Fellows" and "Fellow", or a cohort named on one side only ("2027 Kestrel Fellow" and "Kestrel Fellows") → the same role. Two different cohorts stay two roles.
+62. The role is the assessment's name ("Kestrel Fellows Coding Assessment (…)") → compared as the role it is for. A test run's id ("llm-base-…-94dad356-20260913") or a one-word portal plus "Application" is no role at all.
+63. An internship and a full-time job with the same title → always two roles, so a rejection for one never closes the other.
+
+## Duplicate cards
+64. Two cards at one employer that look like one application (the same role, or a card whose role is a line from the mail started the same week as a real one) → listed on Review under "Possible duplicate cards" with Merge and Not the same. Nothing merges by itself. A second application (after a rejection, or 90+ days later) is never listed, nor is a pair you split or marked Not the same.
 
 ## Where each scenario is tested
 - Linker (`src/lib/link/decideLink.test.ts`): 1-11, 13-18, 20-21, 24, 26-29, 31-34, 39, 48. Scenario 12 (req ids) is exercised through role matching.
@@ -88,4 +94,5 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 - Classifier extraction (T4): 19 (forwarded blocks), 40 (mail not addressed to the owner), and employer extraction for 13-15.
 - Sync integration (T5): 41-43. Overrides (T7): 44.
 - Rejections reaching the right card: 52-55 in `normalize.test.ts` and `planLinks.test.ts`; 55 also in `employerAliases.test.ts` and `store.test.ts` (real SQL); 56-57 in `retry.test.ts`.
-- Two roles at one employer: 58-59 in `decideLink.test.ts`; 60 in `normalize.test.ts` and `decideLink.test.ts`.
+- Two roles at one employer: 58-59 in `decideLink.test.ts`; 60 in `normalize.test.ts` and `decideLink.test.ts`. 61-63 in `normalize.test.ts`.
+- Duplicate cards: 64 in `duplicates.test.ts`.

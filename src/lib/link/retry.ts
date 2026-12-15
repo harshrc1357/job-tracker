@@ -11,7 +11,7 @@
 // Only rejections are retried. They are what leaves a card open on Pipeline long after the
 // employer said no. Every other kind waits for the owner as before.
 
-import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { applications, jobApplications, reviewItems } from "@/db/schema";
 import type { Category } from "@/lib/categories";
@@ -71,7 +71,9 @@ export async function retryReviewedRejections(
         opts.emailIds ? inArray(applications.id, [...opts.emailIds]) : undefined,
       ),
     )
-    .orderBy(asc(applications.receivedAt), asc(applications.id))
+    // Newest first, so a capped run always sees the rejection that just arrived instead of the
+    // same oldest batch every time. planLinks puts them back in time order.
+    .orderBy(desc(applications.receivedAt), desc(applications.id))
     .limit(opts.limit ?? DEFAULT_LIMIT);
   const rejections = waiting.map((w) => w.email).filter((e) => kindOf(e) === "rejection");
   if (rejections.length === 0) return none;

@@ -142,6 +142,34 @@ describe("roleSimilarity: tags and places on a title do not make it another role
   });
 });
 
+describe("roleSimilarity: plurals, a cohort on one side, the assessment's name, internships", () => {
+  test.each([
+    ["2027 Kestrel Fellow", "Kestrel Fellows"],
+    ["Kestrel Fellows Coding Assessment (Industry Coding Assessment)", "Kestrel Fellows"],
+    ["Data Scientist Coding Assessment", "Data Scientist"],
+    ["SWE Intern Summer 2027", "SWE Intern"],
+    ["Business Analysts", "Business Analyst"],
+  ])("%s is %s", (a, b) => {
+    expect(roleSimilarity(a, b)).toBeGreaterThanOrEqual(0.8);
+  });
+
+  test.each([
+    ["Kestrel Fellows MechE Assessment (Mechanical Engineer Assessment)", "Kestrel Fellows"],
+    ["SWE Intern Summer 2026", "SWE Intern Summer 2027"],
+    ["AI/ML Software Engineer", "Software Engineer (AI/ML) Intern"],
+    ["Software Engineer", "Software Engineer Intern"],
+  ])("%s is not %s", (a, b) => {
+    expect(roleSimilarity(a, b)).toBeLessThan(0.8);
+  });
+
+  test("a test run's id or a portal name is not a role", () => {
+    expect(isNonRole("llm-base-refactoring-test-94dad356-20260913", "Brightfen")).toBe(true);
+    expect(isNonRole("Cloudvane Application", "Alderwood")).toBe(true);
+    expect(isNonRole("Software Engineer Application", "Alderwood")).toBe(false);
+    expect(isNonRole("full-stack-engineer", "Alderwood")).toBe(false);
+  });
+});
+
 describe("owner aliases: one company spelled two ways in the owner's mail", () => {
   afterEach(() => setOwnerAliases([]));
 

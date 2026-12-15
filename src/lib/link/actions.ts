@@ -9,6 +9,7 @@ import { STAFFING_CATEGORY } from "@/lib/categories";
 import { nextState } from "./nextState";
 import type { AppRow } from "./views";
 import { kindOf } from "./kindOf";
+import { NOT_DUPLICATE } from "./duplicates";
 import { MANUAL_STAGE_FLAG, STAGES, type ApplicationState, type Stage } from "./types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -192,6 +193,17 @@ export async function mergeApplications(db: Db, fromId: number, intoId: number):
     await tx.delete(jobApplications).where(eq(jobApplications.id, fromId));
     await example(tx, { kind: "merge", fromApplicationId: fromId, toApplicationId: intoId, facts: {} });
     await rebuild(tx, intoId);
+  });
+}
+
+// You said two cards suggested as duplicates are separate applications. Stored like any other
+// correction, so the suggestion never comes back.
+export async function dismissDuplicate(db: Db, aId: number, bId: number): Promise<void> {
+  if (aId === bId) throw new Error("a card is not a duplicate of itself");
+  await db.transaction(async (tx) => {
+    const found = await tx.select({ id: jobApplications.id }).from(jobApplications).where(inArray(jobApplications.id, [aId, bId]));
+    if (found.length !== 2) throw new Error("application not found");
+    await example(tx, { kind: NOT_DUPLICATE, fromApplicationId: aId, toApplicationId: bId, facts: {} });
   });
 }
 

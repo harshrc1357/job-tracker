@@ -105,7 +105,7 @@ export const jobApplications = pgTable("job_applications", {
 // ground truth the linker's thresholds and prompts get measured against.
 export const linkExamples = pgTable("link_examples", {
   id: serial("id").primaryKey(),
-  // detach | split | merge | review | stage
+  // detach | split | merge | review | stage | not-duplicate
   kind: text("kind").notNull(),
   emailId: integer("email_id"),
   fromApplicationId: integer("from_application_id"),

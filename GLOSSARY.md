@@ -18,7 +18,7 @@
 
 **Linker** — the module that produces a Link. Ladder: Thread → Employer + Role → Employer only (one open Application) → ask.
 
-**Review item** — an Email the Linker would not decide (confidence < 0.70). Resolved by one tap. A rejection in Review is retried on later syncs for 30 days, and links by itself once its Application or a saved alias makes the match clear.
+**Review item** — an Email the Linker would not decide (confidence < 0.70). Resolved by one tap. A rejection in Review is retried on every sync for 30 days, and links by itself once its Application, a saved alias or a merge makes the match clear.
 
 **Split / Merge / Detach** — user overrides on an Application. Every override is stored as a labelled example.
 

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
-import { detachEmail, mergeApplications, resolveReview, setStage, splitApplication, type ReviewChoice } from "@/lib/link/actions";
+import { detachEmail, dismissDuplicate, mergeApplications, resolveReview, setStage, splitApplication, type ReviewChoice } from "@/lib/link/actions";
 import { STAGES, type Stage } from "@/lib/link/types";
 import { parseId } from "@/lib/parseId";
 import { requireOwner } from "@/lib/requireOwner";
@@ -67,6 +67,21 @@ export async function mergeAction(form: FormData) {
   await mergeApplications(db, fromId, intoId);
   refresh(intoId);
   redirect(`/applications/${intoId}`);
+}
+
+// From the "Possible duplicate cards" list on Review: stay on Review afterwards.
+export async function mergeDuplicateAction(form: FormData) {
+  await requireOwner();
+  const fromId = int(form.get("foldId"));
+  const intoId = int(form.get("keepId"));
+  await mergeApplications(db, fromId, intoId);
+  refresh(intoId);
+}
+
+export async function dismissDuplicateAction(form: FormData) {
+  await requireOwner();
+  await dismissDuplicate(db, int(form.get("foldId")), int(form.get("keepId")));
+  refresh();
 }
 
 export async function resolveReviewAction(form: FormData) {

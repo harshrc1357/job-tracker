@@ -186,6 +186,16 @@ describe("retryReviewedRejections", () => {
     expect((await app(a.id)).status).toBe("rejected");
   });
 
+  test("a capped run looks at the newest rejections, so one that just arrived is never stuck behind old ones", async () => {
+    const a = await addApplication({ role: "Data Scientist I" });
+    const stuck = await addWaiting({ role: "Quantum Engineer", receivedAt: day(5) });
+    const fresh = await addWaiting({ role: "Data Scientist I", receivedAt: day(20) });
+
+    expect(await retry({ limit: 1 })).toMatchObject({ considered: 1, linked: 1, applicationIds: [a.id] });
+    expect((await email(fresh.email.id)).linkState).toBe("linked");
+    expect((await email(stuck.email.id)).linkState).toBe("review");
+  });
+
   test("a real role on the Application is never overwritten", async () => {
     const a = await addApplication({ role: "Data Platform Architect - AI Engineer" });
     await addWaiting({ role: "20417 IT - NWHS - Data Platform Architect - AI Engineer" });

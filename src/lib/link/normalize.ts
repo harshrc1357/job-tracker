@@ -106,6 +106,10 @@ const NON_ROLE_PHRASES = [
   /^schedule (an?|your)\b/,
   // The step on its own: "Technical Assessment".
   /^(an? |the )?(technical |coding |online |take-?home )?(assessment|interview|screening)$/,
+  // A test run's id copied in as the role: "llm-base-refactoring-test-94dad356-20260913".
+  /^[a-z0-9]+(-[a-z0-9]+){3,}$/,
+  // One word and "Application": a portal or business unit, not a job ("Cloudvane Application").
+  /^[a-z0-9&.]+ application$/,
 ];
 
 export function isNonRole(role: string | null, employer: string | null): boolean {
@@ -239,10 +243,16 @@ export function roleTokens(raw: string | null): string[] {
   const out: string[] = [];
   for (const w of words) {
     if (STOP.has(w)) continue;
-    const expanded = ABBREVIATIONS[w] ?? [w.replace(/s$/, "") === "engineer" ? "engineer" : w];
+    const expanded = ABBREVIATIONS[w] ?? [singular(w)];
     out.push(...expanded);
   }
   return [...new Set(out)];
+}
+
+// "Fellows" is "Fellow", "Engineers" is "Engineer". Both sides of a comparison go through this, so a
+// rough cut is enough; "ss", "us" and "is" endings and short words are left alone.
+function singular(word: string): string {
+  return word.length > 3 && /[^sui]s$/.test(word) ? word.slice(0, -1) : word;
 }
 
 // Parts of a title joined by " - ", " | " or ": ".
@@ -259,8 +269,22 @@ const SELLING_TAG = /[([]\s*(hiring now|now hiring|actively hiring|urgent(ly hir
 const WORK_MODE_TAG = /\(\s*(fully |100% )?(remote|hybrid|on-?site|in[- ]office)\s*\)/gi;
 const NOISE_SEGMENT = /^(\(?\s*(fully |100% )?(remote|hybrid|on-?site|in[- ]office)(\s*[-,(]?\s*(us|usa|united states)\)?)?\s*\)?|urgent(ly hiring)?|hiring now|now hiring|immediate joiners?)\s*!*$/i;
 
+// The test named after the role it is for: "Kestrel Fellows Coding Assessment (Industry Coding Assessment)"
+// is about "Kestrel Fellows". Only when a title is left over.
+const ASSESSMENT_TAIL = /\s+(\((?=[^)]*\b(assessment|test|challenge)\b)[^)]*\)\s*)?$|\s+((coding|technical|online|skills?|industry|take-?home)\s+)*(assessment|coding test|coding challenge|online test)$/i;
+
+function withoutAssessmentName(raw: string): string {
+  let out = raw;
+  for (let i = 0; i < 3; i++) {
+    const next = out.replace(ASSESSMENT_TAIL, "").trim();
+    if (next === out) break;
+    out = next;
+  }
+  return out.length > 0 ? out : raw;
+}
+
 function withoutTitleNoise(raw: string): string {
-  const tagless = raw.replace(SELLING_TAG, " ").replace(WORK_MODE_TAG, " ").replace(/\s+/g, " ").trim();
+  const tagless = withoutAssessmentName(raw).replace(SELLING_TAG, " ").replace(WORK_MODE_TAG, " ").replace(/\s+/g, " ").trim();
   const kept = segmentsOf(tagless).filter((s) => !NOISE_SEGMENT.test(s));
   return kept.length > 0 ? kept.join(" - ") : tagless;
 }
@@ -305,14 +329,19 @@ function titleBehindPrefix(longer: string, shorter: string): boolean {
 export function roleSimilarity(rawA: string | null, rawB: string | null): number {
   const a = rawA && withoutTitleNoise(rawA);
   const b = rawB && withoutTitleNoise(rawB);
-  const ta = roleTokens(a);
-  const tb = roleTokens(b);
+  let ta = roleTokens(a);
+  let tb = roleTokens(b);
   if (ta.length === 0 || tb.length === 0) return 0;
 
-  const termOf = (t: string[]) => t.filter((x) => TERM.has(x) || /^(19|20)\d\d$/.test(x)).sort().join("|");
+  const isTerm = (x: string) => TERM.has(x) || /^(19|20)\d\d$/.test(x);
+  const termOf = (t: string[]) => t.filter(isTerm).sort().join("|");
   const termA = termOf(ta);
   const termB = termOf(tb);
   if (termA && termB && termA !== termB) return 0;
+  // Only one side names the cohort ("2027 Kestrel Fellow" and "Kestrel Fellows"): the other just left
+  // it out, so it does not count against the match. Two different cohorts stay a hard 0 above.
+  if (termA && !termB) ta = ta.filter((x) => !isTerm(x));
+  if (termB && !termA) tb = tb.filter((x) => !isTerm(x));
 
   const sa = new Set(ta);
   const sb = new Set(tb);
@@ -320,6 +349,10 @@ export function roleSimilarity(rawA: string | null, rawB: string | null): number
   const union = new Set([...sa, ...sb]).size;
   if (a && b && (titleBehindPrefix(a, b) || titleBehindPrefix(b, a))) return Math.max(inter / union, TITLE_BEHIND_PREFIX);
   if (a && b && (titleBeforeLocation(a, b) || titleBeforeLocation(b, a))) return Math.max(inter / union, TITLE_BEFORE_LOCATION);
+  // An internship and a full-time job with the same title are two openings: a rejection for the
+  // internship must never close the job.
+  const isIntern = (t: string[]) => t.some((x) => x === "intern" || x === "internship" || x === "coop");
+  if (isIntern(ta) !== isIntern(tb)) return Math.min(inter / union, 0.45);
   // Each side carries a qualifier the other lacks ("Security" vs "Core Eng", "Backend" vs
   // "Frontend"): same title, different opening. Splitting is cheap, merging is not.
   if (inter < sa.size && inter < sb.size) return Math.min(inter / union, 0.45);
