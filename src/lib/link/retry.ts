@@ -13,7 +13,7 @@
 
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
-import { applications, jobApplications, reviewItems } from "@/db/schema";
+import { applications, employerAliases, jobApplications, linkExamples, reviewItems } from "@/db/schema";
 import type { Category } from "@/lib/categories";
 import { rebuild } from "./actions";
 import { kindOf } from "./kindOf";
@@ -124,4 +124,18 @@ export async function retryReviewedRejections(
   });
 
   return { considered: rejections.length, linked: decisions.length, applicationIds: [...closed], decisions };
+}
+
+// Whether a correction you made (merge, split, detach, Review answer, "not the same") or an
+// alias you saved is newer than `since`. Either can let a waiting rejection link, so the sync
+// retries after one even when it linked no new mail. A missing aliases table counts as no change.
+export async function reviewInputsChangedSince(db: Db, since: Date): Promise<boolean> {
+  const [correction] = await db.select({ id: linkExamples.id }).from(linkExamples).where(gte(linkExamples.createdAt, since)).limit(1);
+  if (correction) return true;
+  try {
+    const [alias] = await db.select({ id: employerAliases.id }).from(employerAliases).where(gte(employerAliases.createdAt, since)).limit(1);
+    return alias !== undefined;
+  } catch {
+    return false;
+  }
 }

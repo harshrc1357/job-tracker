@@ -127,6 +127,9 @@ describe("roleSimilarity: tags and places on a title do not make it another role
     ["Software Engineer, Platform - Saint Paul, MN, USA", "Software Engineer, Platform"],
     ["Backend Engineer - Austin, TX", "Backend Engineer"],
     ["ML Engineer - Hybrid", "ML Engineer"],
+    ["Data Engineer (Remote - US)", "Data Engineer"],
+    ["Data Engineer (Remote, USA)", "Data Engineer"],
+    ["Engineering Roles", "Engineering"],
   ])("%s is %s", (a, b) => {
     expect(roleSimilarity(a, b)).toBeGreaterThanOrEqual(0.8);
   });
@@ -158,6 +161,9 @@ describe("roleSimilarity: plurals, a cohort on one side, the assessment's name, 
     ["SWE Intern Summer 2026", "SWE Intern Summer 2027"],
     ["AI/ML Software Engineer", "Software Engineer (AI/ML) Intern"],
     ["Software Engineer", "Software Engineer Intern"],
+    ["2027 Intern - IT - Data Platform Engineer", "Data Platform Engineer"],
+    ["Software Development Engineer (Test)", "Software Development Engineer"],
+    ["Software Engineer (Test Automation)", "Software Engineer"],
   ])("%s is not %s", (a, b) => {
     expect(roleSimilarity(a, b)).toBeLessThan(0.8);
   });

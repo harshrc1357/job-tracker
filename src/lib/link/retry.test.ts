@@ -6,8 +6,8 @@ import { createRequire } from "node:module";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import * as schema from "@/db/schema";
-import { applications, employerAliases, jobApplications, reviewItems } from "@/db/schema";
-import { retryReviewedRejections } from "./retry";
+import { applications, employerAliases, jobApplications, linkExamples, reviewItems } from "@/db/schema";
+import { retryReviewedRejections, reviewInputsChangedSince } from "./retry";
 
 const { pushSchema } = createRequire(import.meta.url)("drizzle-kit/api") as typeof import("drizzle-kit/api");
 
@@ -201,5 +201,16 @@ describe("retryReviewedRejections", () => {
     await addWaiting({ role: "20417 IT - NWHS - Data Platform Architect - AI Engineer" });
     await retry();
     expect((await app(a.id)).role).toBe("Data Platform Architect - AI Engineer");
+  });
+});
+
+describe("reviewInputsChangedSince", () => {
+  test("a correction or a saved alias since then is a change; older ones are not", async () => {
+    const since = new Date(Date.now() - 60_000);
+    expect(await reviewInputsChangedSince(db as never, since)).toBe(false);
+    await db.insert(employerAliases).values({ alias: "Tidewater Roads, LLC", employer: "Harbor Camp", createdAt: new Date(Date.now() - 3_600_000) });
+    expect(await reviewInputsChangedSince(db as never, since)).toBe(false);
+    await db.insert(linkExamples).values({ kind: "merge", fromApplicationId: 1, toApplicationId: 2 });
+    expect(await reviewInputsChangedSince(db as never, since)).toBe(true);
   });
 });

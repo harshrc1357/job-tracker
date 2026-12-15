@@ -98,8 +98,13 @@ function decideNonTrivial(email: EmailFacts, apps: readonly OpenApplication[]): 
 // When the email clearly names that other role, and not the thread's, it follows the role: a
 // rejection for one role must not close the other. Too close to call between them: ask.
 function roleNamedElsewhere(email: EmailFacts, owner: OpenApplication, apps: readonly OpenApplication[]): Decision | null {
+  // An Applied confirmation is a new application, whatever thread it lands in: decideApplied's
+  // reapplication rules decide it, never a jump onto an old card.
+  if (email.kind === "applied") return null;
   if (!email.role || !owner.role || roleSimilarity(email.role, owner.role) >= WEAK) return null;
-  const others = apps.filter((a) => a.id !== owner.id && sameEmployer(a.employer, owner.employer));
+  // Mail cannot belong to an Application that had not started yet.
+  const startedBy = email.receivedAt.getTime() + START_SLACK_DAYS * DAY_MS;
+  const others = apps.filter((a) => a.id !== owner.id && sameEmployer(a.employer, owner.employer) && a.firstSeenAt.getTime() <= startedBy);
   const [best, second] = scoreRoles(email.role, others);
   if (!best || best.score < STRONG) return null;
   if (second && best.score - second.score < RIVAL_GAP) return ask(0.5, [best, second], "names another role at this employer than its thread's, and two match it");

@@ -76,6 +76,18 @@ describe("decideLink: two roles at one employer, each tracked on its own", () =>
     expect(decision.action).toBe("ask");
   });
 
+  test("an Applied confirmation in another role's thread is a new application, not a jump onto an old rejected card", () => {
+    const apps = [app({ id: 1, role: "Data Scientist", threadIds: ["t1"] }), app({ id: 2, role: "ML Engineer", rejected: true, appliedAt: daysAgo(200), firstSeenAt: daysAgo(200) })];
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "applied" }), apps);
+    expect(decision).not.toMatchObject({ action: "attach", applicationId: 2 });
+  });
+
+  test("it never follows the role to a card that started after the email", () => {
+    const apps = [app({ id: 1, role: "Data Scientist", threadIds: ["t1"] }), app({ id: 2, role: "ML Engineer", firstSeenAt: daysAgo(-20), appliedAt: daysAgo(-20) })];
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "interview" }), apps);
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1 });
+  });
+
   test("an interview naming one role moves that role only, in a new thread", () => {
     const decision = decideLink(mail({ role: "Data Scientist", kind: "interview" }), twoRoles());
     expect(decision).toMatchObject({ action: "attach", applicationId: 1 });
