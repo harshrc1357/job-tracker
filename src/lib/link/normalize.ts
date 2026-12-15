@@ -326,12 +326,16 @@ function titleBehindPrefix(longer: string, shorter: string): boolean {
 }
 
 // 0..1. Different term or year is a hard 0: Spring 2027 and Summer 2026 are two roles.
+const PHD = /\bph\.?\s?d\b/i;
+const plainWords = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(singular).join(" ");
+
 export function roleSimilarity(rawA: string | null, rawB: string | null): number {
   const a = rawA && withoutTitleNoise(rawA);
   const b = rawB && withoutTitleNoise(rawB);
   let ta = roleTokens(a);
   let tb = roleTokens(b);
-  if (ta.length === 0 || tb.length === 0) return 0;
+  // A title of nothing but stop words ("New Grads") matches only the same words on the other side.
+  if (ta.length === 0 || tb.length === 0) return ta.length === 0 && tb.length === 0 && a && b && plainWords(a) === plainWords(b) ? 1 : 0;
 
   const isTerm = (x: string) => TERM.has(x) || /^(19|20)\d\d$/.test(x);
   const termOf = (t: string[]) => t.filter(isTerm).sort().join("|");
@@ -351,6 +355,8 @@ export function roleSimilarity(rawA: string | null, rawB: string | null): number
   // internship must never close the job. Checked before the prefix and city rules can match.
   const isIntern = (t: string[]) => t.some((x) => x === "intern" || x === "internship" || x === "coop");
   if (isIntern(ta) !== isIntern(tb)) return Math.min(inter / union, 0.45);
+  // A PhD opening is posted apart from the same title without it, and each gets its own rejection.
+  if (PHD.test(a ?? "") !== PHD.test(b ?? "")) return Math.min(inter / union, 0.45);
   if (a && b && (titleBehindPrefix(a, b) || titleBehindPrefix(b, a))) return Math.max(inter / union, TITLE_BEHIND_PREFIX);
   if (a && b && (titleBeforeLocation(a, b) || titleBeforeLocation(b, a))) return Math.max(inter / union, TITLE_BEFORE_LOCATION);
   // Each side carries a qualifier the other lacks ("Security" vs "Core Eng", "Backend" vs

@@ -152,6 +152,8 @@ describe("roleSimilarity: plurals, a cohort on one side, the assessment's name, 
     ["Data Scientist Coding Assessment", "Data Scientist"],
     ["SWE Intern Summer 2027", "SWE Intern"],
     ["Business Analysts", "Business Analyst"],
+    ["New Grads", "New Grads"],
+    ["New Grads", "New Grad"],
   ])("%s is %s", (a, b) => {
     expect(roleSimilarity(a, b)).toBeGreaterThanOrEqual(0.8);
   });
@@ -166,6 +168,19 @@ describe("roleSimilarity: plurals, a cohort on one side, the assessment's name, 
     ["Software Engineer (Test Automation)", "Software Engineer"],
   ])("%s is not %s", (a, b) => {
     expect(roleSimilarity(a, b)).toBeLessThan(0.8);
+  });
+
+  test.each([
+    ["2027 Summer Intern - AI/ML Engineer, Autonomous Vehicle: Simulation", "2027 Summer Intern – AI/ML Engineer, Autonomous Vehicles: Simulation (PhD)"],
+    ["Software Engineer", "Software Engineer (PhD)"],
+    ["Machine Learning Engineer", "Machine Learning Engineer, Ph.D."],
+  ])("%s and %s are two openings", (a, b) => {
+    expect(roleSimilarity(a, b)).toBeLessThan(0.5);
+  });
+
+  test("two PhD titles, or two of nothing but stop words, still compare as usual", () => {
+    expect(roleSimilarity("Research Scientist (PhD)", "Research Scientist, PhD")).toBeGreaterThanOrEqual(0.8);
+    expect(roleSimilarity("New Grad", "Interview")).toBe(0);
   });
 
   test("a test run's id or a portal name is not a role", () => {
