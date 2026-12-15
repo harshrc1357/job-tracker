@@ -122,7 +122,8 @@ export default async function DashboardPage() {
         </div>
         <div className="stat-card staffing">
           <div className="num">{counts["Staffing/recruiter"]}</div>
-          <div className="label">Staffing/recruiter</div>
+          {/* <wbr>: a place to wrap after the slash, so the label breaks as Staffing/ + recruiter. */}
+          <div className="label">Staffing/<wbr />recruiter</div>
         </div>
         <div className="stat-card verification">
           <div className="num">{counts.Verification}</div>

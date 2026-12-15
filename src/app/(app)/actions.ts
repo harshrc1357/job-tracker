@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { inArray } from "drizzle-orm";
 import { db } from "@/db/client";
-import { detachEmail, mergeApplications, resolveReview, setStage, splitApplication, type ReviewChoice } from "@/lib/link/actions";
+import { jobApplications } from "@/db/schema";
+import { detachEmail, dismissDuplicate, mergeApplications, resolveReview, setStage, splitApplication, type ReviewChoice } from "@/lib/link/actions";
 import { STAGES, type Stage } from "@/lib/link/types";
 import { parseId } from "@/lib/parseId";
 import { requireOwner } from "@/lib/requireOwner";
@@ -67,6 +69,30 @@ export async function mergeAction(form: FormData) {
   await mergeApplications(db, fromId, intoId);
   refresh(intoId);
   redirect(`/applications/${intoId}`);
+}
+
+// A suggestion can be stale: the same card may sit in two suggestions, or the form was sent
+// twice. Once either card is gone, there is nothing left to merge or dismiss.
+async function bothExist(a: number, b: number): Promise<boolean> {
+  const found = await db.select({ id: jobApplications.id }).from(jobApplications).where(inArray(jobApplications.id, [a, b]));
+  return found.length === 2;
+}
+
+// From the "Possible duplicate cards" list on Review: stay on Review afterwards.
+export async function mergeDuplicateAction(form: FormData) {
+  await requireOwner();
+  const fromId = int(form.get("foldId"));
+  const intoId = int(form.get("keepId"));
+  if (await bothExist(fromId, intoId)) await mergeApplications(db, fromId, intoId);
+  refresh(intoId);
+}
+
+export async function dismissDuplicateAction(form: FormData) {
+  await requireOwner();
+  const foldId = int(form.get("foldId"));
+  const keepId = int(form.get("keepId"));
+  if (await bothExist(foldId, keepId)) await dismissDuplicate(db, foldId, keepId);
+  refresh();
 }
 
 export async function resolveReviewAction(form: FormData) {

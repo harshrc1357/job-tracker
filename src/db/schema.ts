@@ -105,13 +105,25 @@ export const jobApplications = pgTable("job_applications", {
 // ground truth the linker's thresholds and prompts get measured against.
 export const linkExamples = pgTable("link_examples", {
   id: serial("id").primaryKey(),
-  // detach | split | merge | review | stage
+  // detach | split | merge | review | stage | not-duplicate
   kind: text("kind").notNull(),
   emailId: integer("email_id"),
   fromApplicationId: integer("from_application_id"),
   toApplicationId: integer("to_application_id"),
   // What the linker saw at the time: employer, role, thread, confidence, evidence.
   facts: jsonb("facts").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// One company, spelled two ways in the owner's mail (a rejection signed by a subsidiary or a team,
+// for the company the other mail names). Private: these come from the owner's own job search, so
+// they live here and never in the public source. The Linker loads them before every run.
+export const employerAliases = pgTable("employer_aliases", {
+  id: serial("id").primaryKey(),
+  // The name as some mail spells it.
+  alias: text("alias").notNull().unique(),
+  // The name the owner's Applications use for that employer.
+  employer: text("employer").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

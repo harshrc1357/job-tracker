@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import * as schema from "@/db/schema";
-import { applications, jobApplications, reviewItems } from "@/db/schema";
+import { applications, employerAliases, jobApplications, reviewItems } from "@/db/schema";
 import { linkPendingEmails } from "./store";
 
 // drizzle-kit ships CJS; importing it through vite's ESM transform breaks its fs requires.
@@ -124,6 +124,25 @@ describe("linkPendingEmails", () => {
     await linkPendingEmails(db as never, { ownerEmail: null });
     const apps = await db.select().from(jobApplications);
     expect(apps.every((a) => a.status === "open")).toBe(true);
+  });
+
+  test("an alias saved in the database lets a rejection under the company's legal name close the application", async () => {
+    await addEmail({ company: "Harbor Camp", role: "Data Scientist I" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    await db.insert(employerAliases).values({ alias: "Tidewater Roads, LLC", employer: "Harbor Camp" });
+    await addEmail({ company: "Tidewater Roads, LLC", role: "Data Scientist I", category: "Rejection" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    const apps = await db.select().from(jobApplications);
+    expect(apps).toHaveLength(1);
+    expect(apps[0]).toMatchObject({ employer: "Harbor Camp", status: "rejected" });
+  });
+
+  test("without that alias the same rejection does not touch the application", async () => {
+    await addEmail({ company: "Harbor Camp", role: "Data Scientist I" });
+    await addEmail({ company: "Tidewater Roads, LLC", role: "Data Scientist I", category: "Rejection" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    const [harbor] = await db.select().from(jobApplications).where(eq(jobApplications.employer, "Harbor Camp"));
+    expect(harbor.status).toBe("open");
   });
 
   test("a later batch links against applications created by an earlier batch", async () => {

@@ -78,7 +78,8 @@ body {
 }
 @media (max-width: 900px) {
   .stats {
-    grid-template-columns: repeat(3, 1fr);
+    /* minmax(0, ...) lets a column shrink below its longest word; plain 1fr cannot. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .grid-2 {
     grid-template-columns: 1fr !important;
@@ -123,6 +124,20 @@ body {
 }
 .stat-card.staffing .num {
   color: var(--coral);
+}
+/* Phones (after the base rules above, which it overrides): three columns of nine cards stay on screen, so the cards give up some padding. */
+@media (max-width: 480px) {
+  .stats {
+    gap: 10px;
+  }
+  .stat-card {
+    padding: 14px 12px;
+  }
+  .stat-card .label {
+    font-size: 12px;
+    /* Last resort: a long word wraps inside its card instead of spilling out of it. */
+    overflow-wrap: anywhere;
+  }
 }
 
 .panel {
@@ -351,6 +366,34 @@ tr:last-child td {
   font-weight: 600;
 }
 
+/* Phones: the title, the search box and the pills stack instead of sharing one row. Side by
+   side they need about 360px, so on a narrower panel the search box and its clear button were
+   pushed past the edge and clipped by the panel's overflow: hidden, and the pills piled up one
+   per line beside the title. After the base rules above, which it overrides. */
+@media (max-width: 600px) {
+  .panel-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+  .head-controls {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .search-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .tabs {
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+  .tab {
+    padding: 6px 10px;
+  }
+}
+
 /* Two-pane list + detail view, the same shape as clicking an email in a normal
    inbox. .split-list is the scrollable left rail, .split-detail is the reading
    pane on the right. */
@@ -530,6 +573,10 @@ tr:last-child td {
   .split-detail {
     max-height: 480px;
   }
+  /* The list is above the detail here, not beside it. */
+  .side-by-side-only {
+    display: none;
+  }
 }
 
 /* Upcoming reminders now gets its own full-width panel instead of a narrow
@@ -677,7 +724,7 @@ tr:last-child td {
 .chip:hover { color: var(--ink); }
 .chip.active { background: var(--coral-soft); border-color: var(--coral); color: var(--coral); font-weight: 600; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 16px; }
 .pcard { display: block; background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--grey); border-radius: 16px; padding: 18px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgba(30, 25, 15, 0.05); }
 .pcard:hover { border-color: var(--ink-soft); }
 .pcard.s-screening { border-left-color: var(--blue); }
@@ -695,9 +742,37 @@ tr:last-child td {
 .step.done .dot, .step.done::before { background: var(--green); }
 .step.now .dot { background: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
 .step.now::before { background: var(--green); }
+/* Where an application ended. Won/lost are 16px end marks drawn over the 12px dot's footprint
+   (negative margins), so the line and the labels of the other steps stay aligned. */
+.step.won .dot, .step.lost .dot { position: relative; width: 16px; height: 16px; margin: -2px 0 4px; }
+.step.won .dot { background: var(--green); }
+.step.lost .dot { background: var(--red); }
+.step.won::before, .step.lost::before { background: var(--green); }
+.step.won .dot::before { content: ""; position: absolute; left: 4.5px; top: 3.5px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; border-radius: 1px; transform: rotate(45deg); }
+.step.lost .dot::before, .step.lost .dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 2px; border-radius: 1px; background: #fff; transform: translate(-50%, -50%) rotate(45deg); }
+.step.lost .dot::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.step.won, .step.lost { font-weight: 600; }
+.step.won { color: var(--green); }
+.step.lost { color: var(--red); }
+/* Never reached: faded, and the line leading to it is dashed. */
+.step.skipped { opacity: 0.7; }
+.step.skipped::before { background: repeating-linear-gradient(90deg, #d2ccbf 0 4px, transparent 4px 8px); }
 .pcard .meta { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .pcard .meta b { color: var(--ink); font-weight: 600; }
 .pcard .flag { color: var(--gold); font-weight: 600; }
+
+/* Archived pipeline: rejected, or quiet for 45+ days. A native <details> under the active cards. */
+.archive { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 8px; }
+.archive > summary { display: flex; align-items: center; gap: 10px; padding: 12px 4px; cursor: pointer; list-style: none; color: var(--ink-soft); user-select: none; }
+.archive > summary::-webkit-details-marker { display: none; }
+.archive > summary:hover { color: var(--ink); }
+.archive > summary:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; border-radius: 8px; }
+.archive .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s ease; flex: none; }
+.archive[open] .chevron { transform: translateY(2px) rotate(-135deg); }
+.archive-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.archive-count { background: var(--grey-soft); color: var(--grey); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+.archive-hint { font-size: 13px; }
+.archive[open] > summary { margin-bottom: 12px; }
 .badge.screening { background: var(--blue-soft); color: var(--blue); }
 
 .table-link { color: inherit; text-decoration: none; }

@@ -26,6 +26,7 @@ import { lookbackDays } from "@/lib/sync/lookback";
 import { gaveUpMessage, recordClassifyFailures } from "@/lib/sync/retryLimit";
 import { runReminderPass } from "@/lib/sync/reminders";
 import { linkPendingEmails } from "@/lib/link/store";
+import { retryReviewedRejections, reviewInputsChangedSince } from "@/lib/link/retry";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,6 +36,15 @@ const MAX_LISTED_MESSAGES = 500;
 
 // Emails linked to applications per sync run. Small on purpose; see the linking block.
 const LINK_BATCH_PER_RUN = 10;
+
+// Rejections that reached Review get another look while they are this recent, and at most this
+// many per run. Older ones are for a deliberate run of scripts/retry-rejections.mts.
+const RETRY_WINDOW_DAYS = 30;
+const RETRY_BATCH_PER_RUN = 500;
+// Sync runs every 5 minutes: a correction is picked up by any of the next 3 runs, and the
+// runs in the first 10 minutes of each hour retry anyway, in case one was missed.
+const RETRY_CHANGE_LOOKBACK_MS = 15 * 60_000;
+const RETRY_HOURLY_MINUTES = 10;
 
 // How many individual errors get quoted in the Telegram alert before it truncates.
 const MAX_ALERT_ERRORS = 5;
@@ -66,6 +76,8 @@ type SyncResult = {
   // Emails linked to Applications this run, and how many the linker would not decide.
   linked: number;
   needsReview: number;
+  // Rejections that were waiting in Review and got linked on a second look this run.
+  relinked: number;
   errors: string[];
 };
 
@@ -150,6 +162,7 @@ export async function GET(req: NextRequest) {
     wasRateLimited: false,
     linked: 0,
     needsReview: 0,
+    relinked: 0,
     errors: [],
   };
 
@@ -355,6 +368,7 @@ export async function GET(req: NextRequest) {
     // sender-based guess, out of this path; scripts/link-history.mts links that after
     // re-extracting it. A linking failure never fails the sync: the emails are already
     // stored and simply stay unlinked until the next run.
+    let linkedSomething = false;
     if (hasTimeLeft()) {
       try {
         const linked = await linkPendingEmails(db, {
@@ -364,8 +378,35 @@ export async function GET(req: NextRequest) {
         });
         result.linked = linked.created + linked.attached;
         result.needsReview = linked.review;
+        linkedSomething = linked.processed > 0;
       } catch (err) {
         result.errors.push(`link: ${describe(err)}`);
+      }
+    }
+
+    // A rejection can land in Review before the Application it belongs to exists, while that
+    // Application's role is still unread, or before you saved an alias or merged a card. So the
+    // recent rejections waiting in Review get another look when this run linked mail, when you
+    // made a correction or saved an alias since the last few runs, and once an hour regardless.
+    // Each look reads every Application, so idle runs skip it. Same guard as linking: this
+    // never fails the sync.
+    if (hasTimeLeft()) {
+      try {
+        const now = new Date();
+        const due =
+          linkedSomething ||
+          now.getUTCMinutes() < RETRY_HOURLY_MINUTES ||
+          (await reviewInputsChangedSince(db, new Date(now.getTime() - RETRY_CHANGE_LOOKBACK_MS)));
+        if (due) {
+          const retried = await retryReviewedRejections(db, {
+            ownerEmail: process.env.OWNER_EMAIL ?? null,
+            since: new Date(Date.now() - RETRY_WINDOW_DAYS * 86_400_000),
+            limit: RETRY_BATCH_PER_RUN,
+          });
+          result.relinked = retried.linked;
+        }
+      } catch (err) {
+        result.errors.push(`relink: ${describe(err)}`);
       }
     }
 

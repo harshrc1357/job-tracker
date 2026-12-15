@@ -35,13 +35,84 @@ describe("decideLink: thread id is the strongest evidence (scenarios 1, 8)", () 
     expect(decision).toMatchObject({ action: "attach", applicationId: 1, confidence: 1, flagged: false });
   });
 
-  test("the thread wins even when the email names a different role", () => {
+  test("the thread wins when the email names a role none of your other applications has", () => {
     const apps = [
       app({ id: 1, role: "Data Scientist", threadIds: ["t1"] }),
       app({ id: 2, role: "ML Engineer" }),
     ];
-    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer" }), apps);
+    const decision = decideLink(mail({ threadId: "t1", role: "Quantum Engineer" }), apps);
     expect(decision).toMatchObject({ action: "attach", applicationId: 1, confidence: 1 });
+  });
+
+  test("the thread wins when the email's role is close to the thread's own", () => {
+    const apps = [
+      app({ id: 1, role: "Data Scientist I", threadIds: ["t1"] }),
+      app({ id: 2, role: "Data Scientist II" }),
+    ];
+    const decision = decideLink(mail({ threadId: "t1", role: "Data Scientist" }), apps);
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1, confidence: 1 });
+  });
+});
+
+describe("decideLink: two roles at one employer, each tracked on its own", () => {
+  const twoRoles = () => [
+    app({ id: 1, role: "Data Scientist", stage: "Interview", threadIds: ["t1"] }),
+    app({ id: 2, role: "ML Engineer", stage: "Assessment", threadIds: ["t2"] }),
+  ];
+
+  test("mail in one role's thread that clearly names the other role goes to the other role, flagged", () => {
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "interview" }), twoRoles());
+    expect(decision).toMatchObject({ action: "attach", applicationId: 2, flagged: true });
+  });
+
+  test("a rejection for one role in the other role's thread closes only the role it names", () => {
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "rejection" }), twoRoles());
+    expect(decision).toMatchObject({ action: "attach", applicationId: 2 });
+  });
+
+  test("when two other roles both match, it asks instead of picking", () => {
+    const apps = [...twoRoles(), app({ id: 3, role: "Machine Learning Engineer" })];
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer" }), apps);
+    expect(decision.action).toBe("ask");
+  });
+
+  test("an Applied confirmation in another role's thread is a new application, not a jump onto an old rejected card", () => {
+    const apps = [app({ id: 1, role: "Data Scientist", threadIds: ["t1"] }), app({ id: 2, role: "ML Engineer", rejected: true, appliedAt: daysAgo(200), firstSeenAt: daysAgo(200) })];
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "applied" }), apps);
+    expect(decision).not.toMatchObject({ action: "attach", applicationId: 2 });
+  });
+
+  test("it never follows the role to a card that started after the email", () => {
+    const apps = [app({ id: 1, role: "Data Scientist", threadIds: ["t1"] }), app({ id: 2, role: "ML Engineer", firstSeenAt: daysAgo(-20), appliedAt: daysAgo(-20) })];
+    const decision = decideLink(mail({ threadId: "t1", role: "ML Engineer", kind: "interview" }), apps);
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1 });
+  });
+
+  test("an interview naming one role moves that role only, in a new thread", () => {
+    const decision = decideLink(mail({ role: "Data Scientist", kind: "interview" }), twoRoles());
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1 });
+  });
+
+  test("a rejection naming one role closes that role and leaves the other open", () => {
+    const decision = decideLink(mail({ role: "ML Engineer", kind: "rejection" }), twoRoles());
+    expect(decision).toMatchObject({ action: "attach", applicationId: 2 });
+  });
+
+  test("mail naming no role, with both roles open, asks rather than guess", () => {
+    expect(decideLink(mail({ role: null, kind: "interview" }), twoRoles()).action).toBe("ask");
+    expect(decideLink(mail({ role: null, kind: "rejection" }), twoRoles()).action).toBe("ask");
+  });
+
+  test("once one role is rejected, mail naming no role goes to the role still open", () => {
+    const [ds, ml] = twoRoles();
+    const decision = decideLink(mail({ role: null, kind: "interview" }), [{ ...ds, rejected: true }, ml]);
+    expect(decision).toMatchObject({ action: "attach", applicationId: 2, flagged: true });
+  });
+
+  test("a decorated title still finds its role: a rejection naming it closes it", () => {
+    const apps = [app({ id: 1, role: "Data Scientist - Remote" }), app({ id: 2, role: "ML Engineer (Hiring Now!)" })];
+    expect(decideLink(mail({ role: "Data Scientist", kind: "rejection" }), apps)).toMatchObject({ action: "attach", applicationId: 1 });
+    expect(decideLink(mail({ role: "ML Engineer", kind: "rejection" }), apps)).toMatchObject({ action: "attach", applicationId: 2 });
   });
 
   test("a thread claimed by two applications is a data problem, so it asks", () => {

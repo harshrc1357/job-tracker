@@ -3,7 +3,7 @@
 Every scenario below becomes a test against the Linker (and Stage rules) before the code is written. Format: situation → expected result. "Ask" = Review item, nothing is auto-attached or auto-closed.
 
 ## Identity and grouping
-1. Reply arrives in a known Thread → attach, 1.00, silent.
+1. Reply arrives in a known Thread → attach, 1.00, silent (unless it clearly names another of your roles: scenario 59).
 2. Same Employer, two different Roles applied the same day → two Applications.
 3. New Thread, Employer + exact Role match, one open → attach, 0.90+.
 4. New Thread, Employer + Role match but two open Applications with near-equal Role → ask.
@@ -67,6 +67,25 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 50. You detach the Screening email (or the job description) of such an Application → the whole Gmail thread leaves it, the Screening email goes to Review like any detached email, and the job descriptions go back to the Inbox. A job description never reaches Review.
 51. A Screening from the same agency names no role → it attaches, flagged, when exactly one Application is open at that agency, and goes to Review when two are. The agency is one Employer for all its roles, so this is the ordinary single-candidate rule. A different named role is a new Application.
 
+## Rejections that reach the right card
+52. The rejection's role carries a requisition number or department in front of the title ("20417 IT - NWHS - Data Platform Architect - AI Engineer") → it matches the Application whose role is the title alone, so the card closes.
+53. The Application's stored role is only a line from the mail ("Larkspur Global - Application Next Steps", "Brightfen Assessment") → it counts as no role. A rejection naming the real role attaches, and the Application takes that role.
+54. The role ends in "Interview" ("Jr. AI Engineer Interview") → the word is ignored when roles are compared.
+55. The rejection comes from another name for the Employer, such as the legal entity behind a brand → it attaches only if that pair is saved in the `employer_aliases` table. These pairs name real companies, so they live in your database, never in this public repository. Add one with `INSERT INTO employer_aliases (alias, employer) VALUES ('Legal Name, LLC', 'Brand')`; the next sync uses it.
+56. A rejection went to Review because its Application did not exist yet, or because a fix, an alias or a merge came later → every sync retries the rejections that arrived in Review in the last 30 days, newest first (up to 500 a run). One that now links closes its Application where it stood and resolves its Review item. Retrying never creates an Application, never touches anything but rejections, and leaves an item you already answered alone. A loose match still waits for you.
+57. Older rejections in Review → `npm run retry:rejections -- --dry-run` lists what would link; drop `--dry-run` to link them. `--days=N` and `--email=ids` narrow it.
+
+## Two roles at one employer
+58. You are in different stages for two roles at one employer → each is its own Application with its own stage. Mail naming a role moves or closes only that role; mail naming no role goes to Review while both are open, and to the one still open once the other is closed.
+59. Mail in one role's Gmail thread clearly names your other role there (role match 0.80+, and under 0.50 against the thread's own role) → it follows the role it names, flagged. If two other roles match it, it asks. Otherwise the thread still wins (scenario 1).
+60. A title with a selling tag ("(Hiring Now!)", "(Urgent)"), a work mode ("- Remote", "(Hybrid)") or a city after it ("- Austin, TX") is the same role as the bare title. Two different cities, years or terms stay two roles.
+61. "Fellows" and "Fellow", or a cohort named on one side only ("2027 Kestrel Fellow" and "Kestrel Fellows") → the same role. Two different cohorts stay two roles.
+62. The role is the assessment's name ("Kestrel Fellows Coding Assessment (…)") → compared as the role it is for. A test run's id ("llm-base-…-94dad356-20260913") or a one-word portal plus "Application" is no role at all.
+63. An internship and a full-time job with the same title → always two roles, so a rejection for one never closes the other.
+
+## Duplicate cards
+64. Two cards at one employer that look like one application (the same role, or a card whose role is a line from the mail started the same week as a real one) → listed on Review under "Possible duplicate cards" with Merge and Not the same. Nothing merges by itself. A second application (after a rejection, or 90+ days later) is never listed, nor is a pair you split or marked Not the same.
+
 ## Where each scenario is tested
 - Linker (`src/lib/link/decideLink.test.ts`): 1-11, 13-18, 20-21, 24, 26-29, 31-34, 39, 48. Scenario 12 (req ids) is exercised through role matching.
 - Screening and Staffing/recruiter: 45 in `store.test.ts`, `actions.test.ts` and `prompt.test.ts`; 46-49 in `decideLink.test.ts`, `planLinks.test.ts` (adoption) and `store.test.ts` (real SQL); 50 in `actions.test.ts`; 51 in `decideLink.test.ts`. What the model actually answers for 45–46 is only measured by `npm run eval:extraction`.
@@ -74,3 +93,6 @@ Every scenario below becomes a test against the Linker (and Stage rules) before 
 - Own replies and ignored mail (`decideLink.test.ts`): 35, 36, 38.
 - Classifier extraction (T4): 19 (forwarded blocks), 40 (mail not addressed to the owner), and employer extraction for 13-15.
 - Sync integration (T5): 41-43. Overrides (T7): 44.
+- Rejections reaching the right card: 52-55 in `normalize.test.ts` and `planLinks.test.ts`; 55 also in `employerAliases.test.ts` and `store.test.ts` (real SQL); 56-57 in `retry.test.ts`.
+- Two roles at one employer: 58-59 in `decideLink.test.ts`; 60 in `normalize.test.ts` and `decideLink.test.ts`. 61-63 in `normalize.test.ts`.
+- Duplicate cards: 64 in `duplicates.test.ts`.
