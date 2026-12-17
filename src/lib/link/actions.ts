@@ -9,6 +9,7 @@ import { STAFFING_CATEGORY } from "@/lib/categories";
 import { nextState } from "./nextState";
 import type { AppRow } from "./views";
 import { kindOf } from "./kindOf";
+import { assessmentSignal, STARTING_EVENTS } from "@/lib/assessment/signal";
 import { NOT_DUPLICATE } from "./duplicates";
 import { MANUAL_STAGE_FLAG, STAGES, type ApplicationState, type Stage } from "./types";
 
@@ -77,7 +78,9 @@ export async function rebuild(tx: Tx, appId: number) {
     const kind = kindOf(e);
     if (kind === "applied" && !appliedAt) appliedAt = e.receivedAt;
     if (owner && addressOf(e.fromEmail) === owner) continue;
-    state = nextState(state, { kind, round: e.interviewRound });
+    // A reminder or submission for a test already under way never reopens a rejected application.
+    const signal = kind === "assessment" ? assessmentSignal(e) : null;
+    state = nextState(state, { kind, round: e.interviewRound, reopens: !signal || STARTING_EVENTS.includes(signal.event) });
   }
 
   const manual = app.flags.includes(MANUAL_STAGE_FLAG);

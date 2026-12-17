@@ -2,6 +2,9 @@
 // a database. The DB adapter (store.ts) applies the plan; keeping the two apart is what
 // lets "30 applications in one run" and "same mail twice" be tested without a network.
 
+import { AssessmentBook, type ChainEmail } from "@/lib/assessment/group";
+import { assessmentDecision, chainEmailOf, chainSignal, startsAssessment, withRoleHint } from "@/lib/assessment/linking";
+import type { AssessmentSignal } from "@/lib/assessment/signal";
 import { decideLink } from "./decideLink";
 import { nextState } from "./nextState";
 import { usableRole, withoutNonNames } from "./normalize";
@@ -15,7 +18,8 @@ export type TrackedApplication = Omit<OpenApplication, "threadIds"> & {
   lastActivityAt: Date;
 };
 
-export type LinkableEmail = EmailFacts & { emailId: number };
+// assessment: what the email says about a test (src/lib/assessment/signal.ts), when it is about one.
+export type LinkableEmail = EmailFacts & { emailId: number; assessment?: AssessmentSignal | null };
 
 // A staffing agency's job description stored earlier and left unlinked, waiting for its
 // Gmail thread to turn into an Application.
@@ -54,6 +58,9 @@ export function planLinks(
   emails: readonly LinkableEmail[],
   existing: readonly TrackedApplication[],
   waitingJobDescriptions: readonly WaitingJobDescription[] = [],
+  // Earlier assessment-chain emails, already linked, so a reminder in this batch can find the
+  // invite it follows. Their applicationId is the stored link.
+  assessmentHistory: readonly ChainEmail[] = [],
 ): LinkPlan {
   const apps: TrackedApplication[] = existing.map((a) => ({
     ...a,
@@ -64,6 +71,11 @@ export function planLinks(
   const results: LinkResult[] = [];
   const touched = new Set<number>();
   let nextTempId = -1;
+
+  // Every assessment so far, kept up to date as this plan links each step. It reads `apps` live, so
+  // an Application created earlier in the plan is already a candidate.
+  const book = new AssessmentBook(apps);
+  for (const past of [...assessmentHistory].sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || a.emailId - b.emailId)) book.add(past);
 
   // Job descriptions by Gmail thread. `resultIndex` is the place of an ignored result in this
   // plan that has to be rewritten; stored ones have none and get a new result instead.
@@ -93,20 +105,28 @@ export function planLinks(
 
   // Time order is part of the contract. Whether a later email counts as a duplicate,
   // a reopen or a new application depends on what had already happened by then.
-  const ordered = emails.map(withoutNonNames).sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || a.emailId - b.emailId);
+  const ordered = emails.map((e) => withRoleHint(withoutNonNames(e))).sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || a.emailId - b.emailId);
 
   for (const email of ordered) {
-    const decision = decideLink(email, apps);
+    const chain = chainSignal(email);
+    const linkerDecision = decideLink(email, apps);
+    const decision = chain ? assessmentDecision(email, chain, linkerDecision, book, apps) : linkerDecision;
     const base = { emailId: email.emailId, candidates: [] as Candidate[] };
+    // The assessment learns where this step went, whatever the outcome below.
+    const learn = (applicationId: number | null) => {
+      if (chain) book.add(chainEmailOf(email, chain, applicationId));
+    };
 
     if (decision.action === "ignore") {
       if (email.kind === "staffing" && email.threadId) hold(email.threadId, { emailId: email.emailId, receivedAt: email.receivedAt, resultIndex: results.length });
       results.push({ ...base, outcome: "ignored", applicationId: null, confidence: 0, flagged: false, evidence: decision.evidence });
+      learn(null);
       continue;
     }
 
     if (decision.action === "ask") {
       results.push({ ...base, outcome: "review", applicationId: null, confidence: decision.confidence, flagged: false, evidence: decision.evidence, candidates: decision.candidates });
+      learn(null);
       continue;
     }
 
@@ -129,6 +149,7 @@ export function planLinks(
       apps.push(created);
       touched.add(created.id);
       results.push({ ...base, outcome: "created", applicationId: created.id, confidence: decision.confidence, flagged: decision.flagged, evidence: decision.evidence });
+      learn(created.id);
       adopt(email, created);
       continue;
     }
@@ -136,7 +157,8 @@ export function planLinks(
     const app = apps.find((a) => a.id === decision.applicationId)!;
     // My own reply is evidence that the thread exists, never that the process moved.
     if (!email.fromMe) {
-      const state = nextState(stateOf(app), email);
+      // A reminder or submission for a test already under way never reopens a rejected Application.
+      const state = nextState(stateOf(app), { ...email, reopens: !chain || startsAssessment(chain) });
       app.stage = state.stage;
       app.round = state.round;
       app.rejected = state.status === "rejected";
@@ -150,6 +172,7 @@ export function planLinks(
     app.lastActivityAt = later(app.lastActivityAt, email.receivedAt);
     touched.add(app.id);
     results.push({ ...base, outcome: "attached", applicationId: app.id, confidence: decision.confidence, flagged: decision.flagged, evidence: decision.evidence });
+    learn(app.id);
     adopt(email, app);
   }
 

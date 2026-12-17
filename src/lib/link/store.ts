@@ -9,6 +9,8 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { applications, employerAliases, jobApplications, reviewItems } from "@/db/schema";
 import { STAFFING_CATEGORY } from "@/lib/categories";
+import { loadChainEmails } from "@/lib/assessment/store";
+import { assessmentSignal } from "@/lib/assessment/signal";
 import { planLinks, type LinkableEmail, type TrackedApplication, type WaitingJobDescription } from "./planLinks";
 import { kindOf } from "./kindOf";
 import { setOwnerAliases } from "./normalize";
@@ -21,6 +23,7 @@ type Db = PgDatabase<any, any>;
 export type LinkSummary = { processed: number; created: number; attached: number; review: number; ignored: number };
 
 const DEFAULT_LIMIT = 500;
+const ASSESSMENT_HISTORY_DAYS = 120;
 
 // "Name <addr@x.com>" or a bare address, compared case-insensitively.
 function addressOf(from: string | null): string {
@@ -79,6 +82,7 @@ export async function loadTrackedApplications(db: Db): Promise<TrackedApplicatio
 
 // A stored email as the Linker sees it. `owner` is the lower-cased owner address, or null.
 export function linkableEmail(r: typeof applications.$inferSelect, owner: string | null): LinkableEmail {
+  const kind = kindOf(r);
   return {
     emailId: r.id,
     threadId: r.threadId,
@@ -86,10 +90,11 @@ export function linkableEmail(r: typeof applications.$inferSelect, owner: string
     employer: r.employer,
     role: r.role,
     via: r.via,
-    kind: kindOf(r),
+    kind,
     fromMe: owner !== null && addressOf(r.fromEmail) === owner,
     receivedAt: r.receivedAt,
     round: r.interviewRound,
+    assessment: kind === "assessment" ? assessmentSignal(r) : null,
   };
 }
 
@@ -152,8 +157,17 @@ export async function linkPendingEmails(
       ).flatMap((r) => (r.threadId ? [{ emailId: r.emailId, threadId: r.threadId, receivedAt: r.receivedAt }] : []))
     : [];
 
-  const plan = planLinks(emails, existing, waiting);
+  // Assessment mail already linked, so a reminder here can find the invite it follows. A test's
+  // chain runs for weeks, not months (FOLLOW_UP_DAYS in group.ts), so 120 days before the oldest
+  // pending email is plenty.
   const pendingIds = new Set(pending.map((r) => r.id));
+  const assessmentHistory = emails.some((e) => e.kind === "assessment")
+    ? (await loadChainEmails(db, { ownerEmail: owner, since: new Date(pending[0].receivedAt.getTime() - ASSESSMENT_HISTORY_DAYS * 86_400_000) })).filter(
+        (e) => !pendingIds.has(e.emailId),
+      )
+    : [];
+
+  const plan = planLinks(emails, existing, waiting, assessmentHistory);
 
   try {
     await writePlan(db, plan, pendingIds, summary);

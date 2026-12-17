@@ -17,7 +17,9 @@ const rank = (stage: Stage) => STAGES.indexOf(stage);
 
 export function nextState(
   current: ApplicationState,
-  email: { kind: EmailKind; round: number | null },
+  // reopens: false for mail that is about a step already under way, such as a vendor's reminder for a
+  // test sent before the rejection. It still moves nothing backwards, and never reopens.
+  email: { kind: EmailKind; round: number | null; reopens?: boolean },
 ): ApplicationState {
   const flags = [...current.flags];
 
@@ -29,6 +31,7 @@ export function nextState(
 
   let status = current.status;
   if (status === "rejected" && REOPENING_KINDS.includes(email.kind)) {
+    if (email.reopens === false) return { ...current, flags };
     status = "open";
     flags.push("reopened");
   }
