@@ -6,6 +6,8 @@ import { MAX_REMINDERS_PER_APPLICATION, REMINDER_WINDOW_HOURS } from "@/lib/cons
 import { loadAppRows } from "@/lib/link/actions";
 import { loadAssessmentCounts } from "@/lib/assessment/store";
 import type { AssessmentCounts } from "@/lib/assessment/group";
+import { loadInterviewStats } from "@/lib/interview/load";
+import type { InterviewStats } from "@/lib/interview/timeline";
 import { TabNav } from "../TabNav";
 import { loadShellCounts } from "../shell";
 import { ApplicationsPanel, type ApplicationListRow } from "../../ApplicationsPanel";
@@ -58,6 +60,7 @@ export default async function DashboardPage() {
   // Distinct tests rather than emails: an invite, two reminders and a submission are one assessment.
   // null when it cannot be worked out; the card then falls back to the email count.
   let assessments: AssessmentCounts | null = null;
+  let interviews: InterviewStats | null = null;
   try {
     all = await db
       .select(LIST_COLUMNS)
@@ -72,6 +75,10 @@ export default async function DashboardPage() {
     } catch (err) {
       console.error("[inbox] assessment count failed", err);
     }
+    // Interviews are counted from what the mail says happened, not from how many emails were
+    // filed as Interview: a reminder, a reschedule and a thank-you are one interview, and an AI
+    // interview filed as Assessment is still one.
+    interviews = await loadInterviewStats(db, process.env.OWNER_EMAIL ?? null);
   } catch (err) {
     // The error text can carry the database host and user, so it goes to the server log
     // and not into the page.
@@ -123,9 +130,14 @@ export default async function DashboardPage() {
             </div>
           )}
         </div>
-        <div className="stat-card interview">
-          <div className="num">{counts.Interview}</div>
-          <div className="label">Interview</div>
+        <div className="stat-card interview" title={interviews ? interviewTitle(interviews, counts.Interview) : undefined}>
+          <div className="num">{interviews?.interviews ?? counts.Interview}</div>
+          <div className="label">{interviews ? "Interviews" : "Interview"}</div>
+          {interviews && (
+            <div className="sub">
+              {interviews.processes} {interviews.processes === 1 ? "role" : "roles"}
+            </div>
+          )}
         </div>
         <div className="stat-card offer">
           <div className="num">{counts.Offer}</div>
@@ -235,4 +247,8 @@ function SetupNotice({ reason, detail }: { reason: string; detail?: string }) {
       )}
     </div>
   );
+}
+
+function interviewTitle(s: InterviewStats, emails: number): string {
+  return `${s.interviews} interviews across ${s.processes} roles: ${s.completed} completed, ${s.cancelled} cancelled, ${s.rejectedAfterInterview} rejected after interviewing. ${emails} emails are filed as Interview.`;
 }

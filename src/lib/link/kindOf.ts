@@ -2,12 +2,14 @@
 // rebuild after an override both call it, so neither can know a rule the other does not.
 
 import { isCategory, isReminderCategory } from "@/lib/categories";
-import { assessmentSignal, notAssessmentOf } from "@/lib/assessment/signal";
+import { assessmentSignal, notAssessmentOf, vendorOfSender } from "@/lib/assessment/signal";
+import { STAGE_MOVING_EVENTS, eventOfRow } from "@/lib/interview/events";
 import { KIND_BY_CATEGORY, type EmailKind } from "./types";
 
-// body is optional: callers that only decide whether to ping pass none, and the assessment rules
-// that need it then read the subject alone.
-type Row = { category: string; fromEmail: string | null; subject: string | null; body?: string | null };
+// interviewEvent and body are optional: callers that only decide whether to ping do not have
+// them, and an unlabelled row is then read from its subject alone (the interview rules and the
+// assessment rules both).
+type Row = { category: string; fromEmail: string | null; subject: string | null; interviewEvent?: string | null; body?: string | null };
 
 // Mail that lists openings or asks for feedback says nothing about an application of the
 // owner. The classifier sometimes calls it Applied or Screening, and the mail then made
@@ -51,13 +53,43 @@ export function kindOf(row: Row): EmailKind {
     // Filed as Assessment but not about a test (C4, C5): an application receipt or a form nudge.
     const not = notAssessmentOf(input);
     if (not) return not.notAssessment;
-    // Mass mail and nudges that name nothing (C1-C3) touch no Application.
+    // Mass mail and nudges that name nothing (C1-C3) touch no Application, whatever interview they offer.
     if (assessmentSignal(input)?.broadcast) return "marketing";
-  } else if (ASSESSMENT_CHAIN_KINDS.has(row.category)) {
+  }
+  // Mail a test platform sent is a step of an assessment, even when it is a one-way video or AI
+  // interview: that follows a test as the next assessment (docs/assessment-system.md).
+  if ((row.category === "Assessment" || ASSESSMENT_CHAIN_KINDS.has(row.category)) && vendorOfSender(row.fromEmail)) {
     const signal = assessmentSignal(input);
     if (signal && !signal.broadcast) return "assessment";
   }
-  return KIND_BY_CATEGORY[row.category];
+  // Otherwise the interview event outranks the category (an AI interview an employer sends, filed
+  // as Assessment, is an interview).
+  const interview = interviewKind(row);
+  if (interview && interview !== "applied") return interview;
+  // Test-platform mail filed elsewhere is a step of an assessment (D7). That includes mail filed as
+  // Interview that the interview rules read only as a receipt.
+  if (ASSESSMENT_CHAIN_KINDS.has(row.category)) {
+    const signal = assessmentSignal(input);
+    if (signal && !signal.broadcast) return "assessment";
+  }
+  return interview ?? KIND_BY_CATEGORY[row.category];
+}
+
+// The interview event outranks the category it was filed under, for these cases only:
+//  - an AI or video interview filed as Assessment, an interview reminder filed as Reminder, or
+//    an invitation inside an Applied acknowledgement still means the Interview stage was reached;
+//  - a cancellation filed as Rejection closes nothing: the employer called off a meeting, not the
+//    application, so it is a reminder-like note that moves no stage.
+// It never turns an Offer, a Verification, or a Staffing job description into anything else.
+function interviewKind(row: Row): EmailKind | null {
+  if (row.category === "Offer" || row.category === "Verification" || row.category === "Staffing/recruiter") return null;
+  const event = eventOfRow(row);
+  // Filed as Interview, yet the rules found only an application receipt in it.
+  if (!event) return row.category === "Interview" ? "applied" : null;
+  if (event === "cancelled" || event === "no_show") return "reminder";
+  if (event === "rejected") return "rejection";
+  if (row.category === "Rejection") return null;
+  return STAGE_MOVING_EVENTS.includes(event) ? "interview" : null;
 }
 
 // Whether this mail may interrupt the owner: a Telegram message on arrival, or a "due soon" reminder.

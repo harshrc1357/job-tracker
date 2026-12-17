@@ -6,6 +6,7 @@
 import { CATEGORIES, categoryFrom, type Category } from "@/lib/categories";
 import { LlmError } from "@/lib/llm/errors";
 import { isAtsName, isTemplateText } from "@/lib/link/normalize";
+import { INTERVIEW_EVENTS, isInterviewEvent, type InterviewEvent } from "@/lib/interview/events";
 
 export type Verdict =
   | {
@@ -21,6 +22,9 @@ export type Verdict =
       role: string | null;
       // Interview round when the email states one.
       round: number | null;
+      // What the email says happened to an interview (src/lib/interview/events.ts). null when
+      // it is not about one; undefined when the answer did not include the field at all.
+      interviewEvent: InterviewEvent | null | undefined;
     }
   | { isJob: false; reason: string };
 
@@ -119,10 +123,24 @@ ALSO, if YES, extract four facts. Each is null when the email does not state it.
 - "role": the job title exactly as the email states it, KEEPING any term, cohort, team or location qualifier that distinguishes openings ("AI/ML SWE Intern - Spring 2027", "SWE Intern - Core Eng / Security"). Drop requisition ids. null if the email names no role.
 - "round": the interview round number if the email says one ("round 2", "second interview"), else null.
 
+ALSO, if YES, say what the email reports about an INTERVIEW, whatever category you chose. An AI, video or one-way interview filed as Assessment, a reminder about an interview filed as Reminder, and a rejection that follows an interview all have one. "interviewEvent" is one of:
+- "invite": he is offered an interview or sent a link to schedule or take one (a recruiter's invitation, a booking link, an AI or video interview link).
+- "scheduled": a time is fixed or confirmed (a booking confirmation, a calendar invitation or acceptance).
+- "rescheduled": an interview already booked is moved.
+- "cancelled": an interview is called off. This is not a rejection.
+- "reminder": a nudge about an interview already offered or booked ("coming up", "starts in 1 hour", "your link expires", "you have not completed your video interview").
+- "completed": confirms he took the interview ("thank you for completing your interview", "your video interview was submitted").
+- "next_round": he moves on to a further round ("next round", "second interview", "final interview", "meet the hiring manager next").
+- "followup": the email is FROM him about an interview (a thank-you note, his availability, a confirmation).
+- "rejected": a rejection that comes after he interviewed ("thank you for interviewing with us", "after our conversation").
+- "outline": describes the interview process with nothing booked yet ("What to expect").
+- "no_show": says he missed a scheduled interview.
+- null: not about an interview. Use null for mail that only mentions interviews in passing: "if selected for an interview we will contact you", "we are interviewing other candidates", interview tips, accommodation or fraud notices, his own cover letter quoted back, a coding test or questionnaire (that is Assessment, not an interview), a rejection that never reached an interview, and a recruiter screen call that never calls itself an interview.
+
 Reply with ONLY a JSON object, no prose and no code fences. Keep this field order:
 {"isJob": true, "category": "<one of ${CATEGORIES.join(
   " | "
-)}>", "employer": "<real employer or null>", "via": "<hiring platform or null>", "role": "<job title or null>", "round": <number or null>, "evidence": "<up to 15 words quoted from the email that decided the category>"}
+)}>", "employer": "<real employer or null>", "via": "<hiring platform or null>", "role": "<job title or null>", "round": <number or null>, "interviewEvent": "<${INTERVIEW_EVENTS.join(" | ")}> or null", "evidence": "<up to 15 words quoted from the email that decided the category>"}
 or
 {"isJob": false, "reason": "<up to 10 words>"}`;
 
@@ -176,7 +194,19 @@ export function parseVerdict(raw: string, model: string): Verdict {
     via: asNullableText(parsed.via),
     role: asNullableText(parsed.role),
     round: asRound(parsed.round),
+    interviewEvent: asInterviewEvent(parsed),
   };
+}
+
+// An unknown word is "no answer", not "not about an interview": the rules then decide.
+function asInterviewEvent(parsed: Record<string, unknown>): InterviewEvent | null | undefined {
+  if (!("interviewEvent" in parsed)) return undefined;
+  const value = parsed.interviewEvent;
+  if (value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const wanted = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (NOT_STATED.has(wanted)) return null;
+  return isInterviewEvent(wanted) ? wanted : undefined;
 }
 
 // A model that does not know says "null", "N/A" or "unknown" as often as it says null.
@@ -232,6 +262,7 @@ function salvageTruncated(raw: string): Record<string, unknown> | null {
     via: text("via"),
     role: text("role"),
     round: round ? Number(round[1]) : null,
+    ...(/"interviewEvent"\s*:\s*null/.test(raw) ? { interviewEvent: null } : text("interviewEvent") !== null ? { interviewEvent: text("interviewEvent") } : {}),
     evidence: "",
   };
 }

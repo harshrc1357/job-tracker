@@ -6,7 +6,11 @@ import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, test } from "vitest";
 import * as schema from "@/db/schema";
 import { applications, jobApplications } from "@/db/schema";
-import { STATEMENTS } from "../../../scripts/lib/linkingStatements.mjs";
+import { STATEMENTS as LINKING } from "../../../scripts/lib/linkingStatements.mjs";
+import { STATEMENTS as INTERVIEW_EVENTS } from "../../../scripts/lib/interviewEventStatements.mjs";
+
+// Every hand-written migration, in the order they were added.
+const STATEMENTS = [...(LINKING as string[]), ...(INTERVIEW_EVENTS as string[])];
 import { linkPendingEmails } from "./store";
 
 const LEGACY_EMAILS_TABLE = `

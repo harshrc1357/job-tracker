@@ -90,3 +90,22 @@ describe("nextState: rejection is terminal unless reopened (scenarios 25, 30)", 
     expect(before).toEqual(state());
   });
 });
+
+describe("nextState: next round with no number", () => {
+  test("is one past the last round seen, and at least 2", () => {
+    const base = { stage: "Applied" as const, round: 0, status: "open" as const, flags: [] };
+    expect(nextState(base, { kind: "interview", round: null, interviewEvent: "next_round" }).round).toBe(2);
+    expect(nextState({ ...base, stage: "Interview", round: 2 }, { kind: "interview", round: null, interviewEvent: "next_round" }).round).toBe(3);
+    expect(nextState(base, { kind: "interview", round: null, interviewEvent: "invite" }).round).toBe(1);
+  });
+});
+
+describe("nextState: interview nudges after a rejection", () => {
+  const rejected = { stage: "Interview" as const, round: 1, status: "rejected" as const, flags: [] };
+  test("an automated 'complete your interview' reminder does not reopen", () => {
+    expect(nextState(rejected, { kind: "interview", round: null, interviewEvent: "reminder" }).status).toBe("rejected");
+  });
+  test("a new invitation does", () => {
+    expect(nextState(rejected, { kind: "interview", round: null, interviewEvent: "invite" })).toMatchObject({ status: "open", flags: ["reopened"] });
+  });
+});

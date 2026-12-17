@@ -16,6 +16,8 @@
     "backfill:threads": "tsx --env-file=.env scripts/backfill-thread-id.mts",
     "migrate:linking": "node --env-file=.env scripts/migrate-linking.mjs",
     "migrate:retry-limit": "node --env-file=.env scripts/migrate-retry-limit.mjs",
+    "migrate:interview-events": "node --env-file=.env scripts/migrate-interview-events.mjs",
+    "backfill:interviews": "tsx --env-file=.env scripts/backfill-interview-events.mts",
     "migrate:employer-aliases": "node --env-file=.env scripts/migrate-employer-aliases.mjs",
     "eval:extraction": "tsx --env-file=.env scripts/eval-extraction.mts",
     "link:history": "tsx --env-file=.env scripts/link-history.mts",

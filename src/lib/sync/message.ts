@@ -21,6 +21,7 @@ import { isRateLimit } from "@/lib/isRateLimit";
 import { sanitizeEmailHtml } from "@/lib/sanitizeEmailHtml";
 import { EXTRACT_DUE_DATE_FOR } from "@/lib/categories";
 import { canPing } from "@/lib/link/kindOf";
+import { detectInterviewEvent, resolveInterviewEvent, toStoredEvent } from "@/lib/interview/events";
 import {
   MAX_RAW_HTML_CHARS,
   MAX_STORED_BODY_CHARS,
@@ -33,6 +34,12 @@ import {
 // text column, and one refused row used to fail the whole batch stored with it.
 const cleanText = <T extends string | null | undefined>(value: T): T =>
   typeof value === "string" ? (stripControlChars(value) as T) : value;
+
+// His own mail (a reply in an interview thread) is a follow-up, never a new interview.
+function isOwner(from: string): boolean {
+  const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  return !!owner && extractEmail(from).trim().toLowerCase() === owner;
+}
 
 // The Gmail search both callers run. Rolling window, not an absolute date range: an
 // `after:/before:` pair goes stale the moment the clock passes it, and the sync then
@@ -162,6 +169,9 @@ export async function processMessage(
         via: cleanText(classification.via),
         role: cleanText(classification.role),
         interviewRound: classification.round,
+        interviewEvent: toStoredEvent(
+          resolveInterviewEvent(category, classification.interviewEvent, detectInterviewEvent({ category, subject, body, fromMe: isOwner(from) })),
+        ),
         extractedAt: new Date(),
         category,
         subject,

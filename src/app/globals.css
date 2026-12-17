@@ -105,7 +105,6 @@ body {
   font-size: 11px;
   color: var(--ink-soft);
   margin-top: 2px;
-  opacity: 0.8;
 }
 .stat-card.screening .num {
   color: var(--blue);
