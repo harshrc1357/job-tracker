@@ -4,6 +4,8 @@ import { desc } from "drizzle-orm";
 import { CATEGORIES, isReminderCategory, type Category } from "@/lib/categories";
 import { MAX_REMINDERS_PER_APPLICATION, REMINDER_WINDOW_HOURS } from "@/lib/constants";
 import { loadAppRows } from "@/lib/link/actions";
+import { loadInterviewStats } from "@/lib/interview/load";
+import type { InterviewStats } from "@/lib/interview/timeline";
 import { TabNav } from "../TabNav";
 import { loadShellCounts } from "../shell";
 import { ApplicationsPanel, type ApplicationListRow } from "../../ApplicationsPanel";
@@ -53,6 +55,7 @@ export default async function DashboardPage() {
   let all: Row[] = [];
   const appLabels: Record<number, string> = {};
   let shell: Awaited<ReturnType<typeof loadShellCounts>> = null;
+  let interviews: InterviewStats | null = null;
   try {
     all = await db
       .select(LIST_COLUMNS)
@@ -62,6 +65,10 @@ export default async function DashboardPage() {
       appLabels[a.id] = a.role ? `${a.employer} · ${a.role}` : `${a.employer} · role unknown`;
     }
     shell = await loadShellCounts(db, await loadAppRows(db));
+    // Interviews are counted from what the mail says happened, not from how many emails were
+    // filed as Interview: a reminder, a reschedule and a thank-you are one interview, and an AI
+    // interview filed as Assessment is still one.
+    interviews = await loadInterviewStats(db, process.env.OWNER_EMAIL ?? null);
   } catch (err) {
     // The error text can carry the database host and user, so it goes to the server log
     // and not into the page.
@@ -108,9 +115,14 @@ export default async function DashboardPage() {
           <div className="num">{counts.Assessment}</div>
           <div className="label">Assessment</div>
         </div>
-        <div className="stat-card interview">
-          <div className="num">{counts.Interview}</div>
-          <div className="label">Interview</div>
+        <div className="stat-card interview" title={interviews ? interviewTitle(interviews, counts.Interview) : undefined}>
+          <div className="num">{interviews?.interviews ?? counts.Interview}</div>
+          <div className="label">{interviews ? "Interviews" : "Interview"}</div>
+          {interviews && (
+            <div className="sub">
+              {interviews.processes} {interviews.processes === 1 ? "role" : "roles"}
+            </div>
+          )}
         </div>
         <div className="stat-card offer">
           <div className="num">{counts.Offer}</div>
@@ -220,4 +232,8 @@ function SetupNotice({ reason, detail }: { reason: string; detail?: string }) {
       )}
     </div>
   );
+}
+
+function interviewTitle(s: InterviewStats, emails: number): string {
+  return `${s.interviews} interviews across ${s.processes} roles: ${s.completed} completed, ${s.cancelled} cancelled, ${s.rejectedAfterInterview} rejected after interviewing. ${emails} emails are filed as Interview.`;
 }

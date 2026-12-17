@@ -11,8 +11,10 @@ import { applications, employerAliases, jobApplications, reviewItems } from "@/d
 import { STAFFING_CATEGORY } from "@/lib/categories";
 import { planLinks, type LinkableEmail, type TrackedApplication, type WaitingJobDescription } from "./planLinks";
 import { kindOf } from "./kindOf";
+import { eventOfRow } from "@/lib/interview/events";
 import { setOwnerAliases } from "./normalize";
-import { STAGES, movesProcessForward, type Stage } from "./types";
+import { MANUAL_STAGE_FLAG, STAGES, movesProcessForward, type Stage } from "./types";
+import { timelineOfRows } from "@/lib/interview/rows";
 
 // Any drizzle Postgres database: postgres-js in production, PGlite in tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,6 +92,7 @@ export function linkableEmail(r: typeof applications.$inferSelect, owner: string
     fromMe: owner !== null && addressOf(r.fromEmail) === owner,
     receivedAt: r.receivedAt,
     round: r.interviewRound,
+    interviewEvent: eventOfRow({ ...r, fromMe: owner !== null && addressOf(r.fromEmail) === owner }),
   };
 }
 
@@ -156,7 +159,7 @@ export async function linkPendingEmails(
   const pendingIds = new Set(pending.map((r) => r.id));
 
   try {
-    await writePlan(db, plan, pendingIds, summary);
+    await writePlan(db, plan, pendingIds, summary, owner);
   } catch (err) {
     // Another run linked some of these emails first. Its transaction holds the result,
     // and this one rolled back whole, so nothing is duplicated and nothing is half written.
@@ -172,7 +175,7 @@ export async function linkPendingEmails(
 // state this run read it in, and a row that is not makes the whole transaction roll back.
 class LinkedElsewhereError extends Error {}
 
-async function writePlan(db: Db, plan: ReturnType<typeof planLinks>, pendingIds: ReadonlySet<number>, summary: LinkSummary) {
+async function writePlan(db: Db, plan: ReturnType<typeof planLinks>, pendingIds: ReadonlySet<number>, summary: LinkSummary, owner: string | null) {
   await db.transaction(async (tx) => {
     // New applications first, so emails can point at real ids.
     const realId = new Map<number, number>();
@@ -251,5 +254,28 @@ async function writePlan(db: Db, plan: ReturnType<typeof planLinks>, pendingIds:
       else if (r.outcome === "review") summary.review++;
       else summary.ignored++;
     }
+
+    const changed = [...plan.touched].map((id) => (id < 0 ? realId.get(id)! : id));
+    await refreshInterviewRounds(tx, changed, owner);
   });
+}
+
+// The round on an application is the number of its interviews (src/lib/interview/timeline.ts),
+// counted over every email it now holds. planLinks only sees the emails of one batch, so a
+// reminder in this batch cannot tell from there whether the invitation it follows was round 1 or 2.
+// A manually set stage keeps its round.
+export async function refreshInterviewRounds(tx: Db, appIds: readonly number[], owner: string | null): Promise<void> {
+  if (appIds.length === 0) return;
+  const rows = await tx
+    .select()
+    .from(applications)
+    .where(and(inArray(applications.jobApplicationId, [...appIds]), eq(applications.linkState, "linked")));
+  const byApp = new Map<number, (typeof rows)[number][]>();
+  for (const r of rows) (byApp.get(r.jobApplicationId!) ?? byApp.set(r.jobApplicationId!, []).get(r.jobApplicationId!)!).push(r);
+  const apps = await tx.select({ id: jobApplications.id, flags: jobApplications.flags, interviewRound: jobApplications.interviewRound }).from(jobApplications).where(inArray(jobApplications.id, [...appIds]));
+  for (const app of apps) {
+    if (app.flags.includes(MANUAL_STAGE_FLAG)) continue;
+    const round = timelineOfRows(byApp.get(app.id) ?? [], owner).currentRound;
+    if (round !== app.interviewRound) await tx.update(jobApplications).set({ interviewRound: round }).where(eq(jobApplications.id, app.id));
+  }
 }

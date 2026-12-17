@@ -83,3 +83,25 @@ describe("canPing: only real Screening, Interview, Assessment and Offer mail pin
     expect(canPing(row(category, fromEmail, subject))).toBe(false);
   });
 });
+
+describe("kindOf: the interview event outranks the category it was filed under", () => {
+  const r = (category: string, interviewEvent: string | null, subject = "x") => ({ category, fromEmail: "hr@brightfen.com", subject, interviewEvent, body: "" });
+
+  test("an AI interview filed as Assessment, or an interview reminder filed as Reminder, is an interview", () => {
+    expect(kindOf(r("Assessment", "invite"))).toBe("interview");
+    expect(kindOf(r("Reminder", "reminder"))).toBe("interview");
+  });
+  test("a cancellation filed as Rejection closes nothing", () => {
+    expect(kindOf(r("Rejection", "cancelled"))).toBe("reminder");
+  });
+  test("a receipt filed as Interview, labelled 'none', is an Applied email", () => {
+    expect(kindOf(r("Interview", "none"))).toBe("applied");
+  });
+  test("an Offer and a staffing job description stay what they are", () => {
+    expect(kindOf(r("Offer", "invite"))).toBe("offer");
+    expect(kindOf(r("Staffing/recruiter", "invite"))).toBe("staffing");
+  });
+  test("a job alert stays marketing whatever its event", () => {
+    expect(kindOf({ category: "Reminder", fromEmail: "team@hi.wellfound.com", subject: "New jobs: Engineer at Larkin and 5 more jobs", interviewEvent: "reminder" })).toBe("marketing");
+  });
+});

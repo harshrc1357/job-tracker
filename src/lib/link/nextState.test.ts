@@ -90,3 +90,12 @@ describe("nextState: rejection is terminal unless reopened (scenarios 25, 30)", 
     expect(before).toEqual(state());
   });
 });
+
+describe("nextState: next round with no number", () => {
+  test("is one past the last round seen, and at least 2", () => {
+    const base = { stage: "Applied" as const, round: 0, status: "open" as const, flags: [] };
+    expect(nextState(base, { kind: "interview", round: null, interviewEvent: "next_round" }).round).toBe(2);
+    expect(nextState({ ...base, stage: "Interview", round: 2 }, { kind: "interview", round: null, interviewEvent: "next_round" }).round).toBe(3);
+    expect(nextState(base, { kind: "interview", round: null, interviewEvent: "invite" }).round).toBe(1);
+  });
+});

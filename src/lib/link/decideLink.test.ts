@@ -579,3 +579,43 @@ describe("decideLink: rejections never close the wrong thing (scenarios 26, 27, 
     expect(decision).toMatchObject({ action: "attach", reopen: false });
   });
 });
+
+describe("decideLink: interview mail that names no role it can be told apart by", () => {
+  const two = () => [
+    app({ id: 1, role: "Data Scientist I", stage: "Interview" }),
+    app({ id: 2, role: "ML Engineer", stage: "Applied" }),
+  ];
+
+  test("a reminder naming no role follows the one application with an interview under way", () => {
+    const decision = decideLink(mail({ interviewEvent: "reminder" }), two());
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1, flagged: true });
+  });
+
+  test("a completion notice from a shared video platform does the same", () => {
+    expect(decideLink(mail({ interviewEvent: "completed" }), two())).toMatchObject({ action: "attach", applicationId: 1 });
+  });
+
+  test("a fresh invitation could be a new process: still asks (split bias)", () => {
+    expect(decideLink(mail({ interviewEvent: "invite" }), two())).toMatchObject({ action: "ask" });
+  });
+
+  test("with two applications interviewing it asks", () => {
+    const apps = [app({ id: 1, role: "Data Scientist I", stage: "Interview" }), app({ id: 2, role: "ML Engineer", stage: "Interview" })];
+    expect(decideLink(mail({ interviewEvent: "reminder" }), apps)).toMatchObject({ action: "ask" });
+  });
+
+  test("mail with no interview event keeps the old rule and asks", () => {
+    expect(decideLink(mail({ kind: "reminder" }), two())).toMatchObject({ action: "ask" });
+  });
+
+  test("a rejection after an interview whose role matches only loosely closes the application interviewing", () => {
+    const apps = [app({ id: 1, role: "Data Scientist I", stage: "Interview" })];
+    const decision = decideLink(mail({ kind: "rejection", role: "Data Scientist I, Risk Analytics", interviewEvent: "rejected" }), apps);
+    expect(decision).toMatchObject({ action: "attach", applicationId: 1, flagged: true });
+  });
+});
+
+test("a loose rejection with no interview behind it still asks", () => {
+  const apps = [app({ id: 1, role: "Data Scientist I", stage: "Interview" })];
+  expect(decideLink(mail({ kind: "rejection", role: "Data Scientist I, Risk Analytics" }), apps)).toMatchObject({ action: "ask" });
+});

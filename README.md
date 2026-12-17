@@ -85,7 +85,11 @@ You need a Postgres database, a Google Cloud OAuth client, an OpenRouter key and
 4. **Start.** Run `npm run dev`, sign in, then open `/api/auth/google` once to connect Gmail.
 5. **Deploy.** The app runs on Vercel. Add the same variables to the project, with your
    production redirect URIs.
-6. **Schedule the sync.** Change the URL in [.github/workflows/sync.yml](.github/workflows/sync.yml)
+6. **Upgrading an existing database.** New columns are added by hand-written, idempotent
+   scripts rather than `db:push`. For interview counting: run `npm run migrate:interview-events`
+   before deploying the code that reads `interview_event`, then `npm run backfill:interviews --
+   --dry-run` to preview and `npm run backfill:interviews` to label stored mail and recount rounds.
+7. **Schedule the sync.** Change the URL in [.github/workflows/sync.yml](.github/workflows/sync.yml)
    to your deployment, and add a `CRON_SECRET` Actions secret. GitHub often delays scheduled
    runs by hours. On Windows, [scripts/register-sync-task.ps1](scripts/register-sync-task.ps1)
    registers a task that calls the sync every 5 minutes (set the URL in

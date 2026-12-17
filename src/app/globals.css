@@ -101,6 +101,11 @@ body {
   color: var(--ink-soft);
   margin-top: 4px;
 }
+.stat-card .sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
 .stat-card.screening .num {
   color: var(--blue);
 }

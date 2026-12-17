@@ -9,6 +9,7 @@ import { STAFFING_CATEGORY } from "@/lib/categories";
 import { nextState } from "./nextState";
 import type { AppRow } from "./views";
 import { kindOf } from "./kindOf";
+import { timelineOfRows } from "@/lib/interview/rows";
 import { NOT_DUPLICATE } from "./duplicates";
 import { MANUAL_STAGE_FLAG, STAGES, type ApplicationState, type Stage } from "./types";
 
@@ -79,13 +80,15 @@ export async function rebuild(tx: Tx, appId: number) {
     if (owner && addressOf(e.fromEmail) === owner) continue;
     state = nextState(state, { kind, round: e.interviewRound });
   }
+  // The round is counted from the interviews themselves, not from the last email's number.
+  const round = timelineOfRows(emails, owner).currentRound;
 
   const manual = app.flags.includes(MANUAL_STAGE_FLAG);
   await tx
     .update(jobApplications)
     .set({
       stage: manual ? app.stage : state.stage,
-      interviewRound: manual ? app.interviewRound : state.round,
+      interviewRound: manual ? app.interviewRound : round,
       status: manual ? app.status : state.status,
       flags: manual ? app.flags : state.flags,
       appliedAt,

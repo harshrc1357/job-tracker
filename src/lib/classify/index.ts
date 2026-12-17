@@ -33,6 +33,7 @@ import {
 } from "./emailInput";
 import { prefilter, type PrefilterInput } from "./prefilter";
 import type { Category } from "@/lib/categories";
+import type { InterviewEvent } from "@/lib/interview/events";
 
 export type ClassifiableEmail = {
   subject: string;
@@ -76,6 +77,8 @@ export type Classification =
       via: string | null;
       role: string | null;
       round: number | null;
+      // See prompt.ts. undefined when the model's answer left the field out.
+      interviewEvent: InterviewEvent | null | undefined;
       model: string;
       usedFallback: boolean;
     };
@@ -119,6 +122,7 @@ export async function classifyEmail(
     via: verdict.via,
     role: verdict.role,
     round: verdict.round,
+    interviewEvent: verdict.interviewEvent,
     model: response.model,
     usedFallback: response.usedFallback,
   };

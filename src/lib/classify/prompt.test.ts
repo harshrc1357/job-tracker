@@ -482,3 +482,24 @@ describe("CLASSIFIER_SYSTEM_PROMPT: extraction rules", () => {
     expect(at('"employer"')).toBeLessThan(at('"evidence"'));
   });
 });
+
+describe("parseVerdict: interviewEvent", () => {
+  const verdict = (extra: string) =>
+    parseVerdict(`{"isJob": true, "category": "Assessment", "employer": "Brightfen", "via": null, "role": null, "round": null${extra}, "evidence": "x"}`, "test-model");
+
+  test("a known event is kept, in any spelling", () => {
+    expect(verdict(', "interviewEvent": "invite"')).toMatchObject({ interviewEvent: "invite" });
+    expect(verdict(', "interviewEvent": "Next Round"')).toMatchObject({ interviewEvent: "next_round" });
+  });
+  test("an explicit null means not about an interview", () => {
+    expect(verdict(', "interviewEvent": null')).toMatchObject({ interviewEvent: null });
+    expect(verdict(', "interviewEvent": "none"')).toMatchObject({ interviewEvent: null });
+  });
+  test("a missing field or an unknown word is no answer, left to the rules", () => {
+    expect(verdict("")).toMatchObject({ interviewEvent: undefined });
+    expect(verdict(', "interviewEvent": "pizza"')).toMatchObject({ interviewEvent: undefined });
+  });
+  test("the prompt asks for it", () => {
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain('"interviewEvent"');
+  });
+});

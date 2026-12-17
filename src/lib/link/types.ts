@@ -1,6 +1,7 @@
 // Vocabulary follows GLOSSARY.md. The Linker is a pure function: facts in, decision out.
 
 import type { Category } from "@/lib/categories";
+import type { InterviewEvent } from "@/lib/interview/events";
 
 export const STAGES = ["Applied", "Screening", "Assessment", "Interview", "Offer"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -58,6 +59,9 @@ export type EmailFacts = {
   receivedAt: Date;
   // Interview round when the email states one.
   round: number | null;
+  // What it says happened to an interview (src/lib/interview/events.ts). Optional so callers
+  // that predate it keep working; absent reads as "not about an interview".
+  interviewEvent?: InterviewEvent | null;
 };
 
 export type OpenApplication = {

@@ -113,6 +113,20 @@ function roleNamedElsewhere(email: EmailFacts, owner: OpenApplication, apps: rea
   return attach(target.id, 0.85, "names another of your roles at this employer than its thread's; follows the role", { flagged: true, reopen });
 }
 
+// Interview mail that names no role, or one too vague to choose by, still has one more clue: an
+// interview is under way at only one of your applications at this employer. Reminders, reschedules,
+// completion notices and post-interview rejections from a shared AI/video platform are like this.
+// Never used to create, and never when more than one application is interviewing.
+function theOneInterviewing(email: EmailFacts, candidates: readonly OpenApplication[]): OpenApplication | null {
+  const event = email.interviewEvent;
+  // A fresh invitation could as well be the first interview for another role: split bias, ask.
+  if (!event || event === "followup" || event === "invite" || event === "outline") return null;
+  const interviewing = candidates.filter((a) => a.stage === "Interview" || a.stage === "Offer");
+  return interviewing.length === 1 ? interviewing[0] : null;
+}
+
+const INTERVIEWING = "names no role it can be told apart by; the only application at this employer with an interview under way";
+
 function scoreRoles(role: string | null, candidates: readonly OpenApplication[]): Candidate[] {
   return candidates
     .map((a) => ({ applicationId: a.id, score: roleSimilarity(role, a.role) }))
@@ -146,11 +160,22 @@ function decideFollowUp(email: EmailFacts, atEmployer: readonly OpenApplication[
     const [best, second] = scored;
     if (best && (!second || best.score - second.score >= RIVAL_GAP)) {
       if (best.score >= STRONG) return attach(best.applicationId, strongConfidence(best.score), "employer and role match");
-      // A rejection closes the application, so a loose role match is not enough to act on.
-      if (email.kind === "rejection") return ask(0.55, scored, "rejection matches the role only loosely; not closing anything");
+      // A rejection closes the application, so a loose role match is not enough to act on, unless
+      // it follows an interview and that one loose match is the application being interviewed for.
+      if (email.kind === "rejection") {
+        const interviewing = theOneInterviewing(email, open);
+        if (email.interviewEvent === "rejected" && interviewing?.id === best.applicationId) {
+          return attach(best.applicationId, 0.8, "rejection after an interview; the loose role match is the one application interviewing", { flagged: true });
+        }
+        return ask(0.55, scored, "rejection matches the role only loosely; not closing anything");
+      }
       return attach(best.applicationId, weakConfidence(best.score), "employer matches, role is a weaker match", { flagged: true });
     }
-    if (best && second) return ask(0.55, scored, "two roles at this employer are too close to call");
+    if (best && second) {
+      const interviewing = theOneInterviewing(email, open);
+      if (interviewing && scored.some((c) => c.applicationId === interviewing.id)) return attach(interviewing.id, 0.8, INTERVIEWING, { flagged: true });
+      return ask(0.55, scored, "two roles at this employer are too close to call");
+    }
 
     // Nothing open matches. A rejected application with the same role is still the owner.
     const [closed] = scoreRoles(email.role, atEmployer.filter((a) => a.rejected)).filter((c) => c.score >= STRONG);
@@ -180,7 +205,11 @@ function decideFollowUp(email: EmailFacts, atEmployer: readonly OpenApplication[
   // No role named. Never pick between several, and never let outreach attach by guess.
   if (email.kind === "outreach") return ask(0.4, open.map((a) => ({ applicationId: a.id, score: 0 })), "outreach naming no role");
   if (open.length === 1) return attach(open[0].id, 0.8, "no role in the email; only one open application at this employer", { flagged: true });
-  if (open.length > 1) return ask(0.4, open.map((a) => ({ applicationId: a.id, score: 0 })), "no role in the email and several open applications at this employer");
+  if (open.length > 1) {
+    const interviewing = theOneInterviewing(email, open);
+    if (interviewing) return attach(interviewing.id, 0.8, INTERVIEWING, { flagged: true });
+    return ask(0.4, open.map((a) => ({ applicationId: a.id, score: 0 })), "no role in the email and several open applications at this employer");
+  }
   return PROGRESS_KINDS.includes(email.kind)
     ? { action: "create", confidence: 0.72, flagged: true, evidence: "progress mail with no role and no application at this employer" }
     : ask(0.4, [], "no application at this employer");

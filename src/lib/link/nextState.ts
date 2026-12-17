@@ -1,3 +1,4 @@
+import type { InterviewEvent } from "@/lib/interview/events";
 import type { ApplicationState, EmailKind, Stage } from "./types";
 import { STAGES } from "./types";
 
@@ -17,7 +18,7 @@ const rank = (stage: Stage) => STAGES.indexOf(stage);
 
 export function nextState(
   current: ApplicationState,
-  email: { kind: EmailKind; round: number | null },
+  email: { kind: EmailKind; round: number | null; interviewEvent?: InterviewEvent | null },
 ): ApplicationState {
   const flags = [...current.flags];
 
@@ -37,7 +38,13 @@ export function nextState(
   const stage = target && rank(target) > rank(current.stage) ? target : current.stage;
 
   let round = current.round;
-  if (email.kind === "interview") round = Math.max(current.round, email.round ?? 1);
+  // A stated number wins. "Next round" with no number is one past the last one seen, and at
+  // least 2, since a round 1 happened even if its mail never reached us. The exact count is
+  // interviewTimeline's job (src/lib/interview/timeline.ts); the store refreshes it after linking.
+  if (email.kind === "interview") {
+    const implied = email.interviewEvent === "next_round" ? Math.max(current.round + 1, 2) : 1;
+    round = Math.max(current.round, email.round ?? implied);
+  }
 
   return { stage, round, status, flags };
 }
