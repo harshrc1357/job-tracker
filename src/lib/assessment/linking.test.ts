@@ -118,7 +118,12 @@ describe("guards", () => {
 
 describe("kindOf re-reads the chain (D7) and the do-not-link mail (C)", () => {
   test("a test platform's submission filed as Applied is an assessment step", () => {
-    expect(kindOf({ category: "Applied", fromEmail: "Hireflix <no-reply@hireflix.com>", subject: "Thank you for submitting your video interview", body: "" })).toBe("assessment");
+    expect(kindOf({ category: "Applied", fromEmail: "HackerRank <support@hackerrankforwork.com>", subject: "Thanks for taking the Data Engineer Challenge", body: "" })).toBe("assessment");
+  });
+
+  test("a one-way video interview is an interview, even from a test platform", () => {
+    expect(kindOf({ category: "Applied", fromEmail: "Hireflix <no-reply@hireflix.com>", subject: "Thank you for submitting your video interview", body: "" })).toBe("interview");
+    expect(kindOf({ category: "Assessment", fromEmail: "Hireflix <no-reply@hireflix.com>", subject: "Alderwood invites you to a video interview", body: "" })).toBe("interview");
   });
 
   test("an employer's expiry mail filed as Reminder is an assessment step", () => {

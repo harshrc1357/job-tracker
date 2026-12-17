@@ -41,6 +41,8 @@ describe("loadChainEmails", () => {
   test("reads Assessment and Reminder mail, and Applied or Interview mail only from a test platform", async () => {
     await addEmail({ subject: "Complete your assessment for Data Engineer" });
     await addEmail({ category: "Reminder", subject: "Your Alderwood Assessments Have Expired", fromEmail: "x@email.alderwood.com" });
+    await addEmail({ category: "Applied", subject: "Thanks for taking the Data Engineer Challenge", fromEmail: "HackerRank <support@hackerrankforwork.com>" });
+    // A video interview is an interview, whoever sends it: not part of any assessment.
     await addEmail({ category: "Applied", subject: "Thank you for submitting your video interview", fromEmail: "Hireflix <no-reply@hireflix.com>" });
     await addEmail({ category: "Applied", subject: "Thank you for your application to AI Test Engineer", fromEmail: "jobs@alderwood.com" });
     await addEmail({ category: "Rejection", subject: "Update on your assessment", fromEmail: "no-reply@hackerrank.com" });
@@ -61,10 +63,10 @@ describe("live linking", () => {
   test("a role-less vendor reminder synced later joins the invite linked earlier", async () => {
     await addEmail({ category: "Applied", role: "Data Engineer", subject: "Thanks for applying", receivedAt: new Date(Date.UTC(2026, 8, 1, 8)) });
     await addEmail({ category: "Applied", role: "Product Designer", subject: "Thanks for applying", receivedAt: new Date(Date.UTC(2026, 8, 1, 9)) });
-    await addEmail({ threadId: "t-invite", fromEmail: "Hireflix <no-reply@hireflix.com>", role: "Product Designer", subject: "Alderwood invites you to a video interview", receivedAt: new Date(Date.UTC(2026, 8, 2)) });
+    await addEmail({ threadId: "t-invite", fromEmail: "HackerRank <support@hackerrankforwork.com>", role: "Product Designer", subject: "Alderwood invited you to take the Product Design Challenge", receivedAt: new Date(Date.UTC(2026, 8, 2)) });
     await linkPendingEmails(db as never, { ownerEmail: null });
 
-    const reminder = await addEmail({ threadId: "t-other", employer: null, fromEmail: "Hireflix <no-reply@hireflix.com>", subject: "Reminder: your video interview", receivedAt: new Date(Date.UTC(2026, 8, 4)) });
+    const reminder = await addEmail({ threadId: "t-other", employer: null, fromEmail: "HackerRank <support@hackerrankforwork.com>", subject: "Reminder: your challenge is waiting", receivedAt: new Date(Date.UTC(2026, 8, 4)) });
     await linkPendingEmails(db as never, { ownerEmail: null });
 
     const designer = (await db.select().from(jobApplications)).find((a) => a.role === "Product Designer")!;

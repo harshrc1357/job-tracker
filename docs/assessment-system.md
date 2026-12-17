@@ -17,7 +17,9 @@ rejection reopened the Application.
 
 **One test the owner was asked to take.** Every email about that test belongs to it: the invite,
 preparation and access mails, reminders, expiry notices, the submission confirmation and the result.
-A one-way video or AI interview that follows a test is the next assessment, not the same one.
+A one-way video or AI interview is an interview, not an assessment, even when a test platform
+(Hireflix, HireVue, micro1...) sends it: its interview event outranks its category and its sender
+(src/lib/interview). It is counted on the Interview card.
 
 Not assessments, so never counted:
 - mass mail, placeholder templates and role-less nudges (C1-C3);
@@ -33,6 +35,7 @@ email (stored by sync)
   │                 requisition ids, test link / event id, base subject, broadcast?
   │
   ├─ kindOf.ts      Assessment mail that is not a test → applied / reminder / marketing (C1-C5)
+  │                 any mail with an interview event → that interview kind (src/lib/interview)
   │                 test-platform mail filed as Applied / Interview / Reminder → assessment (D7)
   │
   ├─ group.ts       AssessmentBook: puts each email on one assessment (rules B1-B7), keeps its
@@ -85,7 +88,7 @@ Emails are taken in time order. Each goes to the first assessment a rule finds:
 | employer-only | a follow-up naming only the employer, which has one open test (B7) | no |
 
 When no rule matches:
-- An invite, prep mail or video-interview invite starts a new assessment if it names an employer, a
+- An invite or prep mail starts a new assessment if it names an employer, a
   role, an Application or a link.
 - A reminder or submission whose invite never arrived also starts one (`inviteMissing`), but only if
   it names the employer plus a role, link or requisition id.

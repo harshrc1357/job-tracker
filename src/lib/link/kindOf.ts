@@ -2,7 +2,7 @@
 // rebuild after an override both call it, so neither can know a rule the other does not.
 
 import { isCategory, isReminderCategory } from "@/lib/categories";
-import { assessmentSignal, notAssessmentOf, vendorOfSender } from "@/lib/assessment/signal";
+import { assessmentSignal, notAssessmentOf } from "@/lib/assessment/signal";
 import { STAGE_MOVING_EVENTS, eventOfRow } from "@/lib/interview/events";
 import { KIND_BY_CATEGORY, type EmailKind } from "./types";
 
@@ -56,18 +56,12 @@ export function kindOf(row: Row): EmailKind {
     // Mass mail and nudges that name nothing (C1-C3) touch no Application, whatever interview they offer.
     if (assessmentSignal(input)?.broadcast) return "marketing";
   }
-  // Mail a test platform sent is a step of an assessment, even when it is a one-way video or AI
-  // interview: that follows a test as the next assessment (docs/assessment-system.md).
-  if ((row.category === "Assessment" || ASSESSMENT_CHAIN_KINDS.has(row.category)) && vendorOfSender(row.fromEmail)) {
-    const signal = assessmentSignal(input);
-    if (signal && !signal.broadcast) return "assessment";
-  }
-  // Otherwise the interview event outranks the category (an AI interview an employer sends, filed
-  // as Assessment, is an interview).
+  // The interview event outranks the category, whoever sent the mail: an AI or one-way video
+  // interview filed as Assessment, or sent by a test platform, is an interview.
   const interview = interviewKind(row);
   if (interview && interview !== "applied") return interview;
-  // Test-platform mail filed elsewhere is a step of an assessment (D7). That includes mail filed as
-  // Interview that the interview rules read only as a receipt.
+  // Test-platform mail filed elsewhere, with no interview in it, is a step of an assessment (D7).
+  // That includes mail filed as Interview that the interview rules read only as a receipt.
   if (ASSESSMENT_CHAIN_KINDS.has(row.category)) {
     const signal = assessmentSignal(input);
     if (signal && !signal.broadcast) return "assessment";
