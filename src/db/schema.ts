@@ -61,6 +61,12 @@ export const applications = pgTable("applications", {
   linkFlagged: boolean("link_flagged").notNull().default(false),
   // Interview round when the email stated one (extracted by the classifier).
   interviewRound: integer("interview_round"),
+  // What this email says happened to an interview (src/lib/interview/events.ts): invite,
+  // scheduled, rescheduled, cancelled, reminder, completed, next_round, followup, rejected,
+  // outline, no_show; "none" when it is not about an interview; null when not looked at yet
+  // (read by the rules on the spot, see eventOfRow). Interviews are counted from this, never
+  // from the category. Created by scripts/migrate-interview-events.mjs.
+  interviewEvent: text("interview_event"),
   // What the classifier read as the real employer. `company` below stays the display name
   // (it falls back to a sender-based guess); the Linker trusts only this column, so a
   // sender name can never become an Employer. null = not extracted or not stated.

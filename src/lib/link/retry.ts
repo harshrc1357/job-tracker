@@ -8,8 +8,12 @@
 // the way the owner's tap would link it: the Application is rebuilt from its emails, so the stage,
 // the dates and the flags are recomputed in time order and can never be left stale.
 //
-// Only rejections are retried. They are what leaves a card open on Pipeline long after the
-// employer said no. Every other kind waits for the owner as before.
+// Rejections are retried: they are what leaves a card open on Pipeline long after the employer
+// said no. So is mail about an interview already under way (a reminder, a reschedule, a completion
+// notice, a cancellation): it often names no role, reaches Review before the invitation it follows
+// is linked, and without a second look the interview is missing from its application's rounds.
+// A fresh invitation is not retried: it may be a new process, and that is the owner's call.
+// Every other kind waits for the owner as before.
 
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
@@ -17,6 +21,7 @@ import { applications, employerAliases, jobApplications, linkExamples, reviewIte
 import type { Category } from "@/lib/categories";
 import { rebuild } from "./actions";
 import { kindOf } from "./kindOf";
+import { eventOfRow, type InterviewEvent } from "@/lib/interview/events";
 import { usableRole } from "./normalize";
 import { planLinks } from "./planLinks";
 import { linkableEmail, loadEmployerAliases, loadTrackedApplications } from "./store";
@@ -38,7 +43,10 @@ export type RetrySummary = {
 };
 
 const DEFAULT_LIMIT = 200;
-const REJECTION: Category = "Rejection";
+// Where a rejection or a follow-up about an interview under way is filed.
+const RETRIED_CATEGORIES: Category[] = ["Rejection", "Interview", "Reminder", "Assessment", "Screening"];
+const FOLLOW_UPS: readonly InterviewEvent[] = ["scheduled", "rescheduled", "reminder", "completed", "cancelled", "no_show", "next_round", "rejected"];
+const isInterviewFollowUp = (event: InterviewEvent | null) => event !== null && FOLLOW_UPS.includes(event);
 
 export async function retryReviewedRejections(
   db: Db,
@@ -66,7 +74,7 @@ export async function retryReviewedRejections(
       and(
         isNull(reviewItems.resolvedAt),
         eq(applications.linkState, "review"),
-        eq(applications.category, REJECTION),
+        inArray(applications.category, RETRIED_CATEGORIES),
         opts.since ? gte(applications.receivedAt, opts.since) : undefined,
         opts.emailIds ? inArray(applications.id, [...opts.emailIds]) : undefined,
       ),
@@ -75,13 +83,13 @@ export async function retryReviewedRejections(
     // same oldest batch every time. planLinks puts them back in time order.
     .orderBy(desc(applications.receivedAt), desc(applications.id))
     .limit(opts.limit ?? DEFAULT_LIMIT);
-  const rejections = waiting.map((w) => w.email).filter((e) => kindOf(e) === "rejection");
+  const rejections = waiting.map((w) => w.email).filter((e) => kindOf(e) === "rejection" || isInterviewFollowUp(eventOfRow(e)));
   if (rejections.length === 0) return none;
 
   await loadEmployerAliases(db);
   const stored = await loadTrackedApplications(db);
   const plan = planLinks(rejections.map((e) => linkableEmail(e, owner)), stored);
-  // A rejection never creates an Application, so "attached" to a stored one is the only way out of Review.
+  // Only "attached" to a stored Application leaves Review: a retry never creates one.
   const decided = plan.results.filter((r) => r.outcome === "attached" && r.applicationId !== null && r.applicationId > 0);
   const decisionOf = (r: (typeof decided)[number]): RetryDecision => ({
     emailId: r.emailId, applicationId: r.applicationId!, confidence: r.confidence, flagged: r.flagged, evidence: r.evidence,

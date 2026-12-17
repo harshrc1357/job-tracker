@@ -334,3 +334,39 @@ describe("linkPendingEmails", () => {
     expect(second.processed).toBe(2);
   });
 });
+
+describe("linkPendingEmails: interviews are counted from what the mail says happened", () => {
+  test("two bookings at different times make round 2; reminders and a reschedule add none", async () => {
+    const day = (d: number, h = 12) => new Date(Date.UTC(2026, 8, d, h));
+    await addEmail({ category: "Applied", receivedAt: day(1) });
+    await addEmail({ category: "Interview", interviewEvent: "invite", receivedAt: day(2), threadId: "i1" });
+    await addEmail({ category: "Interview", interviewEvent: "scheduled", receivedAt: day(3), reminderDueAt: day(5) });
+    await addEmail({ category: "Reminder", interviewEvent: "reminder", receivedAt: day(4) });
+    await addEmail({ category: "Interview", interviewEvent: "invite", receivedAt: day(7) });
+    await addEmail({ category: "Interview", interviewEvent: "scheduled", receivedAt: day(8), reminderDueAt: day(12) });
+    await addEmail({ category: "Interview", interviewEvent: "rescheduled", receivedAt: day(9), reminderDueAt: day(13) });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    const [stored] = await db.select().from(jobApplications);
+    expect(stored).toMatchObject({ stage: "Interview", interviewRound: 2 });
+  });
+
+  test("an AI interview filed as Assessment moves the application to Interview", async () => {
+    await addEmail({ category: "Applied" });
+    await addEmail({ category: "Assessment", interviewEvent: "invite", subject: "AI-Led Interview Invitation from Alderwood" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    expect((await db.select().from(jobApplications))[0]).toMatchObject({ stage: "Interview", interviewRound: 1 });
+  });
+
+  test("a receipt the classifier filed as Interview does not", async () => {
+    await addEmail({ category: "Interview", interviewEvent: "none", subject: "Thank you for applying to Alderwood" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    expect((await db.select().from(jobApplications))[0]).toMatchObject({ stage: "Applied", interviewRound: 0 });
+  });
+
+  test("mail stored before the column existed is read by the rules on the spot", async () => {
+    await addEmail({ category: "Applied" });
+    await addEmail({ category: "Reminder", interviewEvent: null, subject: "Reminder: your Alderwood interview is tomorrow" });
+    await linkPendingEmails(db as never, { ownerEmail: null });
+    expect((await db.select().from(jobApplications))[0]).toMatchObject({ stage: "Interview", interviewRound: 1 });
+  });
+});
