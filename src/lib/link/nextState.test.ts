@@ -99,3 +99,13 @@ describe("nextState: next round with no number", () => {
     expect(nextState(base, { kind: "interview", round: null, interviewEvent: "invite" }).round).toBe(1);
   });
 });
+
+describe("nextState: interview nudges after a rejection", () => {
+  const rejected = { stage: "Interview" as const, round: 1, status: "rejected" as const, flags: [] };
+  test("an automated 'complete your interview' reminder does not reopen", () => {
+    expect(nextState(rejected, { kind: "interview", round: null, interviewEvent: "reminder" }).status).toBe("rejected");
+  });
+  test("a new invitation does", () => {
+    expect(nextState(rejected, { kind: "interview", round: null, interviewEvent: "invite" })).toMatchObject({ status: "open", flags: ["reopened"] });
+  });
+});

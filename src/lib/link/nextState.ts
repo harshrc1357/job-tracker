@@ -14,6 +14,16 @@ const STAGE_BY_KIND: Partial<Record<EmailKind, Stage>> = {
 // or a repeat rejection says nothing new about whether the employer is back in touch.
 export const REOPENING_KINDS: readonly EmailKind[] = ["screening", "assessment", "interview", "offer"];
 
+// Interview mail that is about something already under way: a reminder, a completion notice,
+// a process outline, his own note. An AI-interview platform keeps sending "complete your
+// interview" reminders after the employer has said no, and those must not reopen anything.
+const NO_NEWS: readonly InterviewEvent[] = ["reminder", "completed", "outline", "followup", "cancelled", "no_show"];
+
+// Whether this email can reopen a rejected application: it moves the process forward and is
+// news, not a nudge about the past.
+export const reopens = (email: { kind: EmailKind; interviewEvent?: InterviewEvent | null }) =>
+  REOPENING_KINDS.includes(email.kind) && !(email.interviewEvent && NO_NEWS.includes(email.interviewEvent));
+
 const rank = (stage: Stage) => STAGES.indexOf(stage);
 
 export function nextState(
@@ -29,7 +39,7 @@ export function nextState(
   }
 
   let status = current.status;
-  if (status === "rejected" && REOPENING_KINDS.includes(email.kind)) {
+  if (status === "rejected" && reopens(email)) {
     status = "open";
     flags.push("reopened");
   }

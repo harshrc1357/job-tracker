@@ -6,12 +6,10 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { applications, jobApplications, linkExamples, reviewItems } from "@/db/schema";
 import { STAFFING_CATEGORY } from "@/lib/categories";
-import { nextState } from "./nextState";
 import type { AppRow } from "./views";
-import { kindOf } from "./kindOf";
-import { timelineOfRows } from "@/lib/interview/rows";
+import { rebuildState } from "./rebuildState";
 import { NOT_DUPLICATE } from "./duplicates";
-import { MANUAL_STAGE_FLAG, STAGES, type ApplicationState, type Stage } from "./types";
+import { MANUAL_STAGE_FLAG, STAGES, type Stage } from "./types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, any>;
@@ -70,31 +68,9 @@ export async function rebuild(tx: Tx, appId: number) {
     return;
   }
   const [app] = await tx.select().from(jobApplications).where(eq(jobApplications.id, appId));
-  const owner = ownerEmail();
-
-  let state: ApplicationState = { stage: "Applied", round: 0, status: "open", flags: [] };
-  let appliedAt: Date | null = null;
-  for (const e of emails) {
-    const kind = kindOf(e);
-    if (kind === "applied" && !appliedAt) appliedAt = e.receivedAt;
-    if (owner && addressOf(e.fromEmail) === owner) continue;
-    state = nextState(state, { kind, round: e.interviewRound });
-  }
-  // The round is counted from the interviews themselves, not from the last email's number.
-  const round = timelineOfRows(emails, owner).currentRound;
-
-  const manual = app.flags.includes(MANUAL_STAGE_FLAG);
   await tx
     .update(jobApplications)
-    .set({
-      stage: manual ? app.stage : state.stage,
-      interviewRound: manual ? app.interviewRound : round,
-      status: manual ? app.status : state.status,
-      flags: manual ? app.flags : state.flags,
-      appliedAt,
-      firstSeenAt: emails[0].receivedAt,
-      lastActivityAt: emails[emails.length - 1].receivedAt,
-    })
+    .set(rebuildState(emails, app, ownerEmail()))
     .where(eq(jobApplications.id, appId));
 }
 

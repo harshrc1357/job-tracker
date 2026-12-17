@@ -1,4 +1,4 @@
-import { REOPENING_KINDS } from "./nextState";
+import { reopens } from "./nextState";
 import { employerKeys, roleSimilarity, sameEmployer } from "./normalize";
 import { PROGRESS_KINDS, type Candidate, type Decision, type EmailFacts, type OpenApplication } from "./types";
 
@@ -75,7 +75,7 @@ function decideNonTrivial(email: EmailFacts, apps: readonly OpenApplication[]): 
     if (elsewhere) return elsewhere;
     // Only mail that moves a process forward reopens a rejected application. A duplicate
     // Applied confirmation, a reminder or a second rejection say nothing new.
-    const reopen = owner.rejected && REOPENING_KINDS.includes(email.kind);
+    const reopen = owner.rejected && reopens(email);
     return attach(owner.id, 1, reopen ? "thread belongs to a rejected application; new mail reopens it" : THREAD_OWNED, { flagged: reopen, reopen });
   }
 
@@ -109,7 +109,7 @@ function roleNamedElsewhere(email: EmailFacts, owner: OpenApplication, apps: rea
   if (!best || best.score < STRONG) return null;
   if (second && best.score - second.score < RIVAL_GAP) return ask(0.5, [best, second], "names another role at this employer than its thread's, and two match it");
   const target = others.find((a) => a.id === best.applicationId)!;
-  const reopen = target.rejected && REOPENING_KINDS.includes(email.kind);
+  const reopen = target.rejected && reopens(email);
   return attach(target.id, 0.85, "names another of your roles at this employer than its thread's; follows the role", { flagged: true, reopen });
 }
 
@@ -182,7 +182,7 @@ function decideFollowUp(email: EmailFacts, atEmployer: readonly OpenApplication[
     if (closed) {
       return email.kind === "rejection"
         ? attach(closed.applicationId, strongConfidence(closed.score), "already-rejected application; repeat rejection")
-        : REOPENING_KINDS.includes(email.kind)
+        : reopens(email)
         ? attach(closed.applicationId, 0.75, "mail for a previously rejected application; reopens it", { flagged: true, reopen: true })
         : attach(closed.applicationId, 0.75, "mail for a previously rejected application", { flagged: true });
     }
