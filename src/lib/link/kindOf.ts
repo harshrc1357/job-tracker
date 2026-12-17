@@ -2,11 +2,13 @@
 // rebuild after an override both call it, so neither can know a rule the other does not.
 
 import { isCategory, isReminderCategory } from "@/lib/categories";
+import { assessmentSignal, notAssessmentOf } from "@/lib/assessment/signal";
 import { STAGE_MOVING_EVENTS, eventOfRow } from "@/lib/interview/events";
 import { KIND_BY_CATEGORY, type EmailKind } from "./types";
 
 // interviewEvent and body are optional: callers that only decide whether to ping do not have
-// them, and an unlabelled row is then read from its subject alone.
+// them, and an unlabelled row is then read from its subject alone (the interview rules and the
+// assessment rules both).
 type Row = { category: string; fromEmail: string | null; subject: string | null; interviewEvent?: string | null; body?: string | null };
 
 // Mail that lists openings or asks for feedback says nothing about an application of the
@@ -38,10 +40,33 @@ function isJobAlertOrSurvey({ fromEmail, subject }: Row): boolean {
   return ALERT_RULES.some((rule) => rule.sender.test(sender) && (!rule.subject || rule.subject.test(text)));
 }
 
+// Categories whose mail is re-read as a step of an assessment when a test platform sent it or it
+// names the test (docs/assessment-link-patterns.md D7). Verification is not: a login code is linked
+// to nothing, whoever sent it. Rejection and Offer keep their own meaning.
+const ASSESSMENT_CHAIN_KINDS = new Set(["Reminder", "Applied", "Interview"]);
+
 export function kindOf(row: Row): EmailKind {
   if (!isCategory(row.category)) return "marketing";
   if (isJobAlertOrSurvey(row)) return "marketing";
-  return interviewKind(row) ?? KIND_BY_CATEGORY[row.category];
+  const input = { category: row.category, subject: row.subject, body: row.body ?? null, fromEmail: row.fromEmail };
+  if (row.category === "Assessment") {
+    // Filed as Assessment but not about a test (C4, C5): an application receipt or a form nudge.
+    const not = notAssessmentOf(input);
+    if (not) return not.notAssessment;
+    // Mass mail and nudges that name nothing (C1-C3) touch no Application, whatever interview they offer.
+    if (assessmentSignal(input)?.broadcast) return "marketing";
+  }
+  // The interview event outranks the category, whoever sent the mail: an AI or one-way video
+  // interview filed as Assessment, or sent by a test platform, is an interview.
+  const interview = interviewKind(row);
+  if (interview && interview !== "applied") return interview;
+  // Test-platform mail filed elsewhere, with no interview in it, is a step of an assessment (D7).
+  // That includes mail filed as Interview that the interview rules read only as a receipt.
+  if (ASSESSMENT_CHAIN_KINDS.has(row.category)) {
+    const signal = assessmentSignal(input);
+    if (signal && !signal.broadcast) return "assessment";
+  }
+  return interview ?? KIND_BY_CATEGORY[row.category];
 }
 
 // The interview event outranks the category it was filed under, for these cases only:
@@ -64,5 +89,9 @@ function interviewKind(row: Row): EmailKind | null {
 // Whether this mail may interrupt the owner: a Telegram message on arrival, or a "due soon" reminder.
 // A job alert the classifier filed as Screening says nothing about an application of theirs.
 export function canPing(row: Row): boolean {
-  return isReminderCategory(row.category) && kindOf(row) !== "marketing";
+  if (!isReminderCategory(row.category)) return false;
+  const kind = kindOf(row);
+  if (kind === "marketing") return false;
+  // Filed as Assessment, but a receipt or a form nudge (C4, C5): there is no test to be reminded of.
+  return row.category !== "Assessment" || kind === "assessment";
 }

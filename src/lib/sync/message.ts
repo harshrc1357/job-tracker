@@ -139,7 +139,7 @@ export async function processMessage(
     if (classification.decision === "skip") return { status: "ignore", messageId };
     const { category } = classification;
     // A job alert filed as Screening must not ping, nor get a due date to remind about.
-    const pingable = canPing({ category, fromEmail: extractEmail(from), subject });
+    const pingable = canPing({ category, fromEmail: extractEmail(from), subject, body });
 
     // Due-date extraction is a second LLM call, so it draws from the same budget.
     // Missing a due date is recoverable (the arrival ping still fires); blowing the

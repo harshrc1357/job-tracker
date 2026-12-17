@@ -7,6 +7,12 @@ const ATS_NAMES = new Set([
   "hiring team", "talent acquisition", "recruiting", "careers",
   // Job boards and an apply-for-you service: they carry mail for other companies.
   "ziprecruiter", "pluto", "talentpluto",
+  // Test platforms: they deliver the test, never employ (docs/assessment-link-patterns.md B8).
+  // micro1, Turing and Terac also hire, so they are not here.
+  "hackerrank", "hackerearth", "codesignal", "codility", "coderbyte", "coderpad", "testgorilla", "testdome",
+  "devskiller", "imocha", "mettl", "mercer mettl", "vervoe", "karat", "criteria", "criteriacorp", "shl",
+  "modern hire", "modernhire", "hirevue", "hireflix", "spark hire", "predictive index", "the predictive index",
+  "pymetrics", "harver", "alva labs", "crosschq", "willo", "culture index",
 ]);
 
 // Canonical names for employers that go by more than one. Extend as real mail shows more.

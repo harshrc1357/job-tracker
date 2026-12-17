@@ -4,6 +4,8 @@ import { desc } from "drizzle-orm";
 import { CATEGORIES, isReminderCategory, type Category } from "@/lib/categories";
 import { MAX_REMINDERS_PER_APPLICATION, REMINDER_WINDOW_HOURS } from "@/lib/constants";
 import { loadAppRows } from "@/lib/link/actions";
+import { loadAssessmentCounts } from "@/lib/assessment/store";
+import type { AssessmentCounts } from "@/lib/assessment/group";
 import { loadInterviewStats } from "@/lib/interview/load";
 import type { InterviewStats } from "@/lib/interview/timeline";
 import { TabNav } from "../TabNav";
@@ -55,6 +57,9 @@ export default async function DashboardPage() {
   let all: Row[] = [];
   const appLabels: Record<number, string> = {};
   let shell: Awaited<ReturnType<typeof loadShellCounts>> = null;
+  // Distinct tests rather than emails: an invite, two reminders and a submission are one assessment.
+  // null when it cannot be worked out; the card then falls back to the email count.
+  let assessments: AssessmentCounts | null = null;
   let interviews: InterviewStats | null = null;
   try {
     all = await db
@@ -65,6 +70,11 @@ export default async function DashboardPage() {
       appLabels[a.id] = a.role ? `${a.employer} · ${a.role}` : `${a.employer} · role unknown`;
     }
     shell = await loadShellCounts(db, await loadAppRows(db));
+    try {
+      assessments = await loadAssessmentCounts(db, process.env.OWNER_EMAIL ?? null);
+    } catch (err) {
+      console.error("[inbox] assessment count failed", err);
+    }
     // Interviews are counted from what the mail says happened, not from how many emails were
     // filed as Interview: a reminder, a reschedule and a thank-you are one interview, and an AI
     // interview filed as Assessment is still one.
@@ -112,8 +122,13 @@ export default async function DashboardPage() {
           <div className="label">Screening</div>
         </div>
         <div className="stat-card assessment">
-          <div className="num">{counts.Assessment}</div>
-          <div className="label">Assessment</div>
+          <div className="num">{assessments ? assessments.total : counts.Assessment}</div>
+          <div className="label">{assessments ? (assessments.total === 1 ? "Assessment" : "Assessments") : "Assessment emails"}</div>
+          {assessments && (
+            <div className="sub" title={`${assessments.submitted} submitted · ${assessments.expired} expired · ${assessments.unlinked} not tied to an application yet`}>
+              {assessments.pending} pending · {counts.Assessment} emails
+            </div>
+          )}
         </div>
         <div className="stat-card interview" title={interviews ? interviewTitle(interviews, counts.Interview) : undefined}>
           <div className="num">{interviews?.interviews ?? counts.Interview}</div>

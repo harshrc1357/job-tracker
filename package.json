@@ -21,6 +21,7 @@
     "migrate:employer-aliases": "node --env-file=.env scripts/migrate-employer-aliases.mjs",
     "eval:extraction": "tsx --env-file=.env scripts/eval-extraction.mts",
     "link:history": "tsx --env-file=.env scripts/link-history.mts",
+    "assessment:relink": "tsx --env-file=.env scripts/assessment-relink.mts",
     "retry:rejections": "tsx --env-file=.env scripts/retry-rejections.mts",
     "preview:db": "tsx scripts/preview-db.mts",
     "backfill:bg": "scripts\\backfill.cmd",

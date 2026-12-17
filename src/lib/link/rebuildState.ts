@@ -2,6 +2,7 @@
 // it. Pure, so the rebuild after an override and a bulk recount (the interview backfill) compute
 // it from one copy.
 
+import { assessmentSignal, STARTING_EVENTS } from "@/lib/assessment/signal";
 import { eventOfRow } from "@/lib/interview/events";
 import { timelineOfRows, type InterviewRow } from "@/lib/interview/rows";
 import { kindOf } from "./kindOf";
@@ -32,7 +33,9 @@ export function rebuildState(emails: readonly RebuildEmail[], app: RebuildApp, o
     const kind = kindOf(e);
     if (kind === "applied" && !appliedAt) appliedAt = e.receivedAt;
     if (owner && addressOf(e.fromEmail) === owner) continue;
-    state = nextState(state, { kind, round: e.interviewRound, interviewEvent: eventOfRow(e) });
+    // A reminder or submission for a test already under way never reopens a rejected application.
+    const signal = kind === "assessment" ? assessmentSignal({ ...e, body: e.body ?? null }) : null;
+    state = nextState(state, { kind, round: e.interviewRound, interviewEvent: eventOfRow(e), reopens: !signal || STARTING_EVENTS.includes(signal.event) });
   }
   // The round is counted from the interviews themselves, not from the last email's number.
   const round = timelineOfRows(ordered, owner).currentRound;
